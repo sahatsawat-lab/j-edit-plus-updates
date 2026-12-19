@@ -1,0 +1,63 @@
+// อัปเดตผ่านเน็ต: รับเฉพาะรุ่นที่เซ็นด้วยกุญแจของเรา โหลดเฉพาะไฟล์ที่เปลี่ยน และย้อนกลับเองถ้ารุ่นใหม่เปิดไม่ขึ้น
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash, createPublicKey, verify } from 'node:crypto';
+import { remove } from './remove.mjs';
+
+const BASE = 1; // ชุดไฟล์ใหญ่ (node ffmpeg whisper) ที่โปรแกรมรุ่นนี้ใช้ได้
+const OK = /^(?:[\w-]+\/)?[\w-]+\.(?:mjs|html|txt|json|ico|png|woff2|wav|m4a)$/;
+const sum = b => createHash('sha256').update(b).digest('hex');
+export const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+
+export function updater({ DIR, DATA, VERSION, busy, restart }) {
+  let conf = null; try { conf = JSON.parse(fs.readFileSync(path.join(DIR, 'update.json'), 'utf8')); } catch {}
+  const on = !!(conf?.url && conf.key && process.env.JE_DATA && process.env.JE_LOOP); // เปิดใช้เฉพาะตัวที่ติดตั้ง และเปิดผ่านไอคอนที่สั่งเปิดใหม่ได้
+  const root = path.dirname(DIR), next = path.join(root, 'app-next'), pending = path.join(DATA, 'pending.txt');
+  const S = { found: null, step: '', done: 0, total: 0, error: '', working: false, note: '' };
+  // ตัวเปิดโปรแกรมทิ้งโน้ตไว้ ถ้าต้องย้อนกลับเพราะรุ่นใหม่เปิดไม่ขึ้น
+  try { S.note = fs.readFileSync(path.join(DATA, 'rolledback.txt'), 'utf8').trim(); } catch {}
+  const bad = S.note; // รุ่นที่เคยเปิดไม่ขึ้นในเครื่องนี้ ไม่เสนอซ้ำ
+
+  async function check(force) {
+    if (!on || S.working && !force) return S.found;
+    const r = await fetch(conf.url + '/latest.json', { cache: 'no-store', redirect: 'follow', signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw Error('ที่เก็บอัปเดตตอบกลับ ' + r.status);
+    const { m, s } = JSON.parse(await r.text());
+    if (!verify(null, Buffer.from(m), createPublicKey(conf.key), Buffer.from(s, 'base64'))) throw Error('ลายเซ็นของอัปเดตไม่ถูกต้อง จึงไม่ติดตั้ง');
+    const x = JSON.parse(m);
+    if (!newer(x.version, VERSION) || x.version === bad) return S.found = null;
+    for (const f of x.files) if (!OK.test(f.path) || !/^[0-9a-f]{64}$/.test(f.hash) || !(f.size >= 0 && f.size < 5e7)) throw Error('รายการไฟล์อัปเดตผิดปกติ');
+    if (!x.files.some(f => f.path === 'server.mjs') || !x.files.some(f => f.path === 'version.txt')) throw Error('อัปเดตไม่ครบ');
+    const have = f => { try { return sum(fs.readFileSync(path.join(DIR, f.path))) === f.hash; } catch { return false; } };
+    S.total = x.files.filter(f => !have(f)).reduce((a, f) => a + f.size, 0);
+    return S.found = x;
+  }
+
+  async function start() {
+    if (!on) throw Error('เครื่องนี้อัปเดตผ่านเน็ตไม่ได้');
+    if (S.working) return;
+    if (busy()) throw Error('กำลังตัดคลิปหรือถอดเสียงอยู่ รอให้เสร็จก่อนแล้วค่อยอัปเดต');
+    S.working = true; S.note = S.error = ''; S.done = 0; S.step = 'กำลังดาวน์โหลด';
+    work().catch(e => { S.error = e.name === 'TimeoutError' || e.message === 'fetch failed' || e.message === 'terminated' ? 'เน็ตหลุดระหว่างโหลด ลองใหม่ได้ รุ่นเดิมยังใช้ได้ปกติ' : e.message; S.working = false; remove(next); });
+  }
+  async function work() {
+    await check(true); // เช็กรายการล่าสุดอีกครั้งก่อนโหลด
+    const x = S.found; if (!x) throw Error('เป็นรุ่นล่าสุดอยู่แล้ว');
+    if (x.base > BASE) throw Error('รุ่นนี้เปลี่ยนไฟล์ใหญ่ ต้องใช้ชุดติดตั้งเต็ม ถามคนที่ส่งโปรแกรมให้');
+    remove(next); fs.mkdirSync(next, { recursive: true });
+    for (const f of x.files) {
+      const to = path.join(next, f.path); fs.mkdirSync(path.dirname(to), { recursive: true });
+      let b = null; try { const c = fs.readFileSync(path.join(DIR, f.path)); if (sum(c) === f.hash) b = c; } catch {}
+      if (!b) {
+        const r = await fetch(`${conf.url}/f/${f.hash}`, { signal: AbortSignal.timeout(180000) }); if (!r.ok) throw Error('โหลดไฟล์ไม่ได้ (' + r.status + ') ลองใหม่อีกครั้ง');
+        const L = []; let n = 0; for await (const d of r.body) { n += d.length; if (n > f.size) throw Error('ไฟล์อัปเดตขนาดไม่ตรง'); L.push(d); S.done += d.length; }
+        b = Buffer.concat(L); if (sum(b) !== f.hash) throw Error('ไฟล์ที่โหลดมาเสีย ลองใหม่อีกครั้ง');
+      }
+      fs.writeFileSync(to, b);
+    }
+    if (busy()) throw Error('มีงานตัดคลิปเข้ามา รอให้เสร็จก่อนแล้วกดอัปเดตใหม่');
+    S.step = 'กำลังเปิดใหม่'; fs.writeFileSync(pending, x.version); // ตัวเปิดโปรแกรมเห็นไฟล์นี้จะสลับโฟลเดอร์ให้
+    setTimeout(restart, 900);
+  }
+  return { on, check, start, healthy: () => remove(pending), state: () => ({ on, version: VERSION, found: S.found && { version: S.found.version, notes: S.found.notes || [], size: S.total, full: S.found.base > BASE }, step: S.step, done: S.done, total: S.total, working: S.working, error: S.error, note: S.note }) };
+}

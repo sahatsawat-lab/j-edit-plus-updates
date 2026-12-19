@@ -1,0 +1,176 @@
+// J edit+ · หาไฮไลต์จากไลฟ์ย้อนหลัง
+// เครื่องนี้ถอดเสียงได้ราว 0.7 เท่าของเวลาจริง ไลฟ์ 3 ชั่วโมงจึงช้าเกินไป
+// ขั้นแรกฟังความดังและจังหวะพูดทั้งไลฟ์ (เร็วมาก) คัดช่วงเด่น แล้วถอดเสียงเฉพาะช่วงนั้น
+import fs from 'node:fs';
+import { remove } from './remove.mjs';
+import path from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+
+const WIN = 28, MIN = 8, MAX = 19;
+/* กติกาให้คะแนนคำพูด [เหตุผลที่โชว์, คะแนน, คำ] */
+const RULES = [
+  ['ราคาและโปร', 3, /บาท|โปร(?!แกรม|เจ|ไฟล์|เฟส|เซส)|ส่วนลด|ลดราคา|ลดเหลือ|ลดอีก|แถม|ส่งฟรี|คูปอง|โค้ด|ราคา|คุ้ม/g],
+  ['เร่งให้ซื้อ', 2, /ใกล้หมด|จะหมด|หมดแล้วหมดเลย|เหลืออีก|เหลือแค่|วันนี้เท่านั้น|วันสุดท้าย|รีบ|ตะกร้า|กดเลย|กดสั่ง|ก่อนหมด/g],
+  ['ตอบคำถามคนดู', 2, /ถามว่า|ถามมา|ถามเข้ามา|มีคำถาม|คอมเมนต์|คอมเม้น|ใครสงสัย/g],
+  ['พูดถึงหนังสือหรือการสอบ', 2, /หนังสือ|เล่มนี้|เล่มไหน|เฉลย|โจทย์|ข้อสอบ|สอบ|TCAS|ทีแคส|A-?Level|เอเลเวล|TGAT|TPAT|NETSAT|กสพท|ก\.พ|สรุป/gi],
+  ['เปิดชวนฟัง', 2, /ใครที่|รู้ไหม|รู้มั้ย|รู้หรือเปล่า|อย่าเพิ่ง|ทำไม|เคยไหม|เคยมั้ย|เทคนิค|เคล็ดลับ|พลาด/g],
+  ['มีมุก', 1, /ฮ่า|555|ขำ|ตลก/g],
+];
+const RISK = /ที่สุดใน|อันดับ ?(1|หนึ่ง)|การันตี|รับประกัน|100 ?(%|เปอร์)|สอบติดแน่|ติดชัวร์|กว่าทุกที่|ถูกกว่าทุก/;
+const RUDE = /กู(?!เกิ|้|รู)|มึง|เหี้ย|สัส|ควย|เชี่ย|(?<![า-์])วะ(?=\s|$)/, HIT = new RegExp(RULES.map(r => r[2].source).join('|'), 'i');
+const avg = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+
+/* เลือกช่วง 28 วินาทีที่ควรฟัง: ครึ่งหนึ่งกระจายทั่วไลฟ์ อีกครึ่งเด่นที่สุด และช่วงที่ผู้ใช้บอกว่าขายดีมาก่อนเสมอ */
+export function shortlist(sec, count, marks = []) {
+  const N = sec.length, talk = sec.filter(s => s.talk > .15).map(s => s.loud).sort((a, b) => a - b), mid = talk[talk.length >> 1] ?? -90;
+  const point = s => s.talk * (1 + Math.max(-.5, Math.min(1, (s.loud - mid) / 8))), all = [];
+  for (let a = 0; a < Math.max(1, N - MIN); a += 4) {
+    const S = sec.slice(a, a + WIN), talkShare = avg(S.map(s => s.talk));
+    if (talkShare < .12) continue;
+    all.push({ a, v: avg(S.map(point)) });
+  }
+  const out = [], take = w => { if (w && out.length < count && !out.some(o => Math.abs(o.a - w.a) < WIN)) out.push(w); };
+  const best = L => L.filter(w => !out.some(o => Math.abs(o.a - w.a) < WIN)).sort((x, y) => y.v - x.v)[0];
+  for (const m of marks) for (const d of [0, -WIN, WIN]) take(best(all.filter(w => Math.abs(w.a - (m + d)) <= WIN / 2)));
+  const half = Math.ceil((count - out.length) / 2), span = N / Math.max(1, half);
+  for (let i = 0; i < half; i++) take(best(all.filter(w => w.a >= i * span && w.a < (i + 1) * span)));
+  for (let w; out.length < count && (w = best(all));) take(w);
+  return out.map(w => w.a).sort((x, y) => x - y);
+}
+/* ฟังทั้งไลฟ์: แบ่งต่อกันตรงจุดที่เบา ข้ามช่วงที่ไม่มีคนพูด */
+export function everything(sec) {
+  const out = []; let a = 0;
+  while (a < sec.length) { if (avg(sec.slice(a, a + WIN).map(s => s.talk)) >= .12) out.push(a); a += WIN; }
+  return out;
+}
+
+/* ไฟล์สั้นพอจะฟังหมดได้ ก็ฟังหมด จะได้ไม่มีช่วงตกหล่นระหว่างช่วงที่เลือก */
+export const choose = (sec, count, marks) => { const all = everything(sec); return all.length <= count * 1.2 ? all : shortlist(sec, count, marks); };
+
+/* จากวลีที่ถอดได้ หาช่วงติดกัน 8–19 วินาทีที่น่าตัดที่สุด */
+export function pick(phrases, sec, marks = [], most = 10) {
+  const P = phrases.filter(p => p.t).sort((x, y) => x.a - y.a), talk = sec.filter(s => s.talk > .15).map(s => s.loud).sort((a, b) => a - b), mid = talk[talk.length >> 1] ?? -60;
+  const C = [];
+  for (let i = 0; i < P.length; i++) for (let j = i; j < P.length; j++) {
+    if (j > i && P[j].a - P[j - 1].b > 1.5) break;
+    const a = P[i].a, b = P[j].b, len = b - a; if (len > MAX) break; if (len < MIN) continue;
+    const text = P.slice(i, j + 1).map(p => p.t).join(' '), why = []; let v = 0;
+    for (const [name, w, re] of RULES) { const n = new Set(text.match(re) || []).size; if (n) { why.push(name); v += w * (1 + Math.min(2, n - 1) * .4); } }
+    if (RULES[4][2].test(P[i].t)) v += 1.5; RULES[4][2].lastIndex = 0;
+    const loud = avg(sec.slice(Math.floor(a), Math.ceil(b)).map(s => s.loud)) - mid;
+    if (loud > 2.5) { why.push('เสียงมีพลัง'); v += 1.5; }
+    if (marks.some(m => Math.abs(m - (a + b) / 2) < 90)) { why.push('ช่วงที่คุณบอก'); v += 2; }
+    const risk = text.match(RISK)?.[0] || (RUDE.test(text) ? 'คำหยาบ' : undefined); if (risk) v -= 2;
+    // หัวหรือท้ายที่ไม่เกี่ยวกับเรื่อง ไม่ต้องลากมาด้วย
+    if (j > i) for (const p of [P[i], P[j]]) if (!HIT.test(p.t)) v -= .8;
+    // ประโยคซ้ำ ๆ มักเป็นเสียงที่โมเดลเดา
+    const set = new Set(P.slice(i, j + 1).map(p => p.t)); if (set.size < (j - i + 1) * .6) v -= 4;
+    if (why.length) C.push({ a, b, text, why, risk, parts: P.slice(i, j + 1).map(p => ({ a: p.a, b: p.b })), v: v - Math.abs(len - 14) * .05 });
+  }
+  const out = []; for (const c of C.sort((x, y) => y.v - x.v)) { if (out.length >= most) break; if (c.v > 1 && !out.some(o => c.a < o.b + 3 && c.b > o.a - 3)) out.push(c); }
+  return out;
+}
+
+export function liveFinder({ run, WORK, STORE, WHISPER, MODEL, turn, addFile }) {
+  const jobs = new Map();
+  const keyOf = (file, st) => createHash('sha1').update(file.toLowerCase() + st.size + Math.round(st.mtimeMs)).digest('hex').slice(0, 20);
+  const saveFile = key => path.join(STORE, key + '.json');
+  const load = key => { try { return JSON.parse(fs.readFileSync(saveFile(key), 'utf8')); } catch { return null; } };
+  const save = d => { fs.mkdirSync(STORE, { recursive: true }); const f = saveFile(d.key); fs.writeFileSync(f + '.tmp', JSON.stringify(d)); fs.renameSync(f + '.tmp', f); };
+  const stopped = job => { if (job.stop) throw Error('หยุดแล้ว'); };
+  const proc = job => ({ onProc: p => { job.proc = p; } });
+
+  async function measure(job, d, wav) {
+    await run('ffmpeg', ['-v', 'error', '-y', '-progress', 'pipe:1', '-i', d.file, '-map', '0:a:0', '-af', 'aresample=16000:async=1:first_pts=0', '-ac', '1', '-c:a', 'pcm_s16le', '-f', 's16le', wav],
+      { ...proc(job), onOut: s => { const m = [...s.matchAll(/out_time_us=(\d+)/g)].pop(); if (m) job.pct = Math.min(.99, m[1] / 1e6 / d.len) * .12; } });
+    if (d.sec) return;
+    // ต่อวินาที: ความดังของเสียงพูด และสัดส่วนเวลาที่มีจังหวะพูด (เพลงพื้นหลังดังนิ่ง เสียงพูดดังเบาสลับกัน)
+    const db = []; let q = 0, n = 0, lo = 0, rest = null;
+    for await (let b of fs.createReadStream(wav, { highWaterMark: 1 << 20 })) {
+      if (rest) b = Buffer.concat([rest, b]); const end = b.length & ~1; rest = end < b.length ? b.subarray(end) : null;
+      for (let i = 0; i < end; i += 2) { const x = b.readInt16LE(i) / 32768; lo += (x - lo) * .11; const y = x - lo; q += y * y; if (++n === 320) { db.push(10 * Math.log10(q / 320 + 1e-10)); q = n = 0; } }
+    }
+    const sorted = [...db].sort((a, b) => a - b), top = sorted[Math.floor(sorted.length * .95)] ?? -90, sec = [];
+    for (let i = 0; i + 50 <= db.length; i += 50) {
+      const f = db.slice(i, i + 50), near = db.slice(Math.max(0, i - 100), i + 150).sort((a, b) => a - b), floor = near[Math.floor(near.length * .1)];
+      const on = f.filter(x => x > floor + 6 && x > top - 30);
+      sec.push({ talk: Math.round(on.length / 50 * 100) / 100, loud: Math.round(avg(on.length ? on : f) * 10) / 10 });
+    }
+    d.sec = sec;
+  }
+  async function hearWindows(job, d, wav, list) {
+    const todo = list.filter(a => !d.wins[a]), t0 = Date.now(); let done = 0;
+    for (let i = 0; i < todo.length; i += 3) {
+      stopped(job);
+      await turn(async () => {
+        stopped(job);
+        const set = todo.slice(i, i + 3).map(a => ({ a, f: path.join(WORK, 'live-' + randomUUID() + '.wav') }));
+        try {
+          for (const w of set) await run('ffmpeg', ['-v', 'error', '-y', '-f', 's16le', '-ar', '16000', '-ac', '1', '-ss', String(w.a), '-t', String(WIN), '-i', wav, '-c:a', 'pcm_s16le', w.f]);
+          const args = ['-m', MODEL, '-l', 'th', '-np', '-bs', '1', '-bo', '1', '-nf', '-oj', ...set.map(w => w.f)];
+          await run(WHISPER, args, proc(job)).catch(e => { stopped(job); return run(WHISPER, ['-ng', ...args], proc(job)); });
+          for (const w of set) {
+            let last = ''; d.wins[w.a] = [];
+            for (const s of JSON.parse(fs.readFileSync(w.f + '.json', 'utf8')).transcription) {
+              const t = s.text.replaceAll('ํา', 'ำ').replace(/\uFFFD/g, '').trim(), a = w.a + s.offsets.from / 1000, b = Math.min(w.a + WIN, w.a + s.offsets.to / 1000);
+              if (t && t !== last && b > a) d.wins[w.a].push({ a, b, t }); last = t;
+            }
+          }
+        } finally { for (const w of set) for (const e of ['', '.json']) remove(w.f + e); }
+      });
+      done += Math.min(3, todo.length - i); save(d);
+      job.pct = .15 + done / todo.length * .75; job.step = `ฟังคำพูดช่วงเด่น ${done}/${todo.length}`; job.left = Math.round((Date.now() - t0) / done * (todo.length - done) / 1000);
+    }
+  }
+  async function shots(job, d) { // คลิปเล็กไว้ดูก่อนเลือก
+    for (const [i, h] of job.list.entries()) {
+      stopped(job); const id = 'peek-' + randomUUID();
+      await run('ffmpeg', ['-v', 'error', '-y', '-ss', Math.max(0, h.a - .2).toFixed(2), '-t', (h.b - h.a + .5).toFixed(2), '-i', d.file, '-map', '0:v:0', '-map', '0:a:0', '-vf', 'scale=-2:480,fps=30', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2', '-movflags', '+faststart', path.join(WORK, id + '.mp4')], proc(job));
+      h.url = `/work/${id}.mp4`; job.pct = .9 + (i + 1) / job.list.length * .1;
+    }
+  }
+  async function work(job, d, wav) {
+    try {
+      job.step = 'อ่านเสียงทั้งไลฟ์'; await measure(job, d, wav); save(d); stopped(job);
+      job.step = 'คัดช่วงเด่น'; job.pct = .15;
+      const list = choose(d.sec, { fast: 15, more: 45 }[job.mode] || Infinity, job.marks);
+      if (!list.length) throw Error('ไม่พบเสียงคนพูดในไฟล์นี้');
+      await hearWindows(job, d, wav, list);
+      job.step = 'เตรียมตัวอย่างให้ดู'; job.left = 0;
+      job.list = pick(list.flatMap(a => d.wins[a] || []), d.sec, job.marks);
+      await shots(job, d); job.heard = list.length * WIN; job.pct = 1;
+    } catch (e) { job.error = job.stop ? 'หยุดแล้ว ส่วนที่ฟังไปแล้วเก็บไว้ เริ่มใหม่จะทำต่อจากเดิม' : e.message; if (!job.stop) console.error(e); }
+    finally { remove(wav); job.proc = null; job.done = true; }
+  }
+  return {
+    async start({ file, mode, marks }) {
+      file = String(file || '').trim().replace(/^"|"$/g, '');
+      if (!path.isAbsolute(file)) throw Error('วางที่อยู่ไฟล์แบบเต็ม เช่น E:\\ไลฟ์\\ไฟล์.mp4');
+      if ([...jobs.values()].some(j => !j.done)) throw Error('กำลังหาไฮไลต์อีกไฟล์อยู่ รอให้เสร็จหรือกดหยุดก่อน');
+      let st; try { st = fs.statSync(file); } catch { throw Error('ไม่พบไฟล์นี้'); }
+      if (!st.isFile()) throw Error('นี่เป็นโฟลเดอร์ ต้องเลือกไฟล์วิดีโอ');
+      const job = { id: randomUUID(), mode, pct: 0, step: 'เปิดไฟล์', left: 0, list: [], done: false }; jobs.set(job.id, job);
+      try {
+        const info = JSON.parse(await run('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]).catch(() => { throw Error('เปิดไฟล์นี้ไม่ได้ อาจไม่ใช่วิดีโอ หรือไลฟ์ยังบันทึกไม่จบ'); }));
+        if (!info.streams.some(s => s.codec_type === 'video' && !s.disposition?.attached_pic)) throw Error('ไฟล์นี้ไม่มีภาพวิดีโอ');
+        if (!info.streams.some(s => s.codec_type === 'audio')) throw Error('ไฟล์นี้ไม่มีเสียง จึงหาไฮไลต์ไม่ได้');
+        const len = Number(info.format.duration); if (!(len > MIN)) throw Error('ไฟล์สั้นเกินไป');
+        const key = keyOf(file, st), old = load(key), d = old || { key, file, name: path.basename(file), len, wins: {} };
+        d.file = file; job.name = d.name; job.len = len; job.key = key;
+        job.marks = (Array.isArray(marks) ? marks : []).map(Number).filter(m => m >= 0 && m < len).slice(0, 10);
+        work(job, d, path.join(WORK, 'live-' + randomUUID() + '.pcm'));
+      } catch (e) { jobs.delete(job.id); throw e; }
+      return { id: job.id, name: job.name, len: job.len };
+    },
+    get(id) { const j = id === 'last' ? [...jobs.values()].pop() : jobs.get(id); if (!j) return null; const { proc, ...rest } = j; return rest; },
+    stop(id) { const j = jobs.get(id); if (j && !j.done) { j.stop = true; j.proc?.kill(); } },
+    /* ตัดช่วงที่เลือกจากไฟล์เต็มความละเอียด แล้วส่งเข้าเป็นคลิปปกติ */
+    async use(id, n) {
+      const j = jobs.get(id), h = j?.list[n]; if (!h) throw Error('ไม่พบช่วงนี้ ลองหาใหม่อีกครั้ง');
+      const d = load(j.key), a = Math.max(0, h.a - .4), tmp = path.join(WORK, randomUUID() + '-src.mp4');
+      await run('ffmpeg', ['-v', 'error', '-y', '-ss', a.toFixed(3), '-t', (Math.min(d.len, h.b + .5) - a).toFixed(3), '-i', d.file, '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-af', 'aresample=48000:async=1:first_pts=0', '-c:a', 'aac', '-b:a', '256k', tmp]);
+      const c = await addFile(tmp, `${d.name} ${Math.floor(h.a / 60)}.${String(Math.floor(h.a % 60)).padStart(2, '0')}`);
+      return { clip: c, parts: h.parts.map(p => ({ a: p.a - a, b: p.b - a })) };
+    }
+  };
+}

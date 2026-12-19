@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#12111c"><link rel="icon" type="image/png" href="/icon.png"><title>J edit+</title>
+<style>
+@font-face{font-family:JUI;font-weight:400 700;src:url(/fonts/Inter-latin.woff2)}
+@font-face{font-family:JUI;font-weight:400 700;src:url(/fonts/Anuphan-thai.woff2);unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:Kanit;font-weight:100 900;src:url(/fonts/Kanit-700-latin.woff2)}
+@font-face{font-family:Kanit;font-weight:100 900;src:url(/fonts/Kanit-700-thai.woff2);unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+:root{--ink:#0b2a30;--muted:#3d5a60;--line:#c5dfe1;--soft:#dcf1f1;--green:#08757d;--red:#c23a22;--ease:cubic-bezier(.22,1,.36,1);--spring:cubic-bezier(.34,1.56,.64,1)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 JUI,"Leelawadee UI","Noto Sans Thai",Tahoma,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;transition:transform .25s var(--spring)}
+button:active{transform:scale(.96)}
+:focus-visible{outline:3px solid #e08a00;outline-offset:2px}
+header{background:var(--green);color:#fff;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:22px;margin:0}
+header .go{background:#fff;color:#075f66}
+header p{margin:0;color:#e2f7f7;font-size:14px;flex:1 1 240px}
+h2{font-size:17px;margin:0 0 10px}
+.go{background:var(--green);color:#fff;border:0;border-radius:10px;padding:11px 20px;font-weight:700;min-height:44px}
+main{background:var(--soft);padding:18px 20px 40px;display:grid;gap:18px;min-height:calc(100vh - 60px);align-content:start;grid-template-columns:minmax(0,1fr)}
+.bar1,.card{background:#fff;border-radius:16px;padding:16px}
+.bar1{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:20px;align-items:end}
+.tpn{display:grid;grid-template-columns:54px auto;gap:12px;align-items:center;text-align:left;border:1px solid #9cc3c6;background:#fff;border-radius:12px;padding:6px 16px 6px 6px}
+.tpn:hover{background:var(--soft)}.tpn b{display:block;font-size:18px;line-height:1.3}.tpn small{font-size:14px;color:var(--green);font-weight:700}
+.bar1 .go{white-space:nowrap}.bar1 .acts{margin:0;flex-wrap:nowrap}
+#shots{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(168px,280px);justify-content:safe center;gap:14px;overflow-x:auto;padding:4px 4px 10px}
+.low{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(240px,320px);gap:18px;align-items:start}
+#mid{display:grid;gap:12px;width:340px;justify-items:center}
+#tpls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.tpl{text-align:left;background:none;border:3px solid transparent;border-radius:18px;padding:8px;display:grid;gap:8px;align-content:start}
+.tpl:hover{background:var(--soft)}
+.tpl[aria-pressed=true]{border-color:var(--green);background:#d3eeee}
+.tpl b{display:block;line-height:1.3}
+.tpl small{font-size:14px;color:var(--muted);display:block;line-height:1.35}
+#tdlg{width:min(860px,94vw);max-width:none}
+
+/* จอ 9:16 ใช้หน่วย cqw ขนาดตัวหนังสือจึงย่อขยายตามจอ */
+.stage{container-type:inline-size;position:relative;aspect-ratio:9/16;overflow:hidden;background:#222;border-radius:8px;font-family:Kanit,"Leelawadee UI",sans-serif}
+#phone{width:min(100%,300px);border-radius:18px}
+.bg,.bg svg,.bg video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bg{transition:transform .22s var(--ease)}
+.hint{position:absolute;left:6cqw;right:6cqw;bottom:21cqw;color:#fff;background:#0009;border-radius:2cqw;padding:1.8cqw 3cqw;font-size:4cqw;line-height:1.35;text-align:center;font-weight:500}
+.tpl .hint,.tpn .hint{display:none}
+.o{position:absolute;left:5cqw;right:5cqw;text-align:center;font-weight:800;line-height:1.14;color:#fff;animation:hit .3s var(--spring)}
+.tpl .o,.tpn .o,.shot .o{animation:none}
+@keyframes hit{from{transform:scale(1.35);opacity:0}}
+.w{top:15%;font-size:21cqw;text-shadow:0 .8cqw 2cqw #000a}
+.m{top:17%;font-size:12cqw;text-shadow:0 .6cqw 1.6cqw #000b}
+.red{top:46%;font-size:28cqw;color:#e3170a;-webkit-text-stroke:2.6cqw #fff;paint-order:stroke fill}
+.yel{top:48%;font-size:25cqw;color:#ffd91c;-webkit-text-stroke:2.6cqw #111;paint-order:stroke fill}
+.mid{top:52%;left:15cqw;right:15cqw;font-size:9.5cqw;-webkit-text-stroke:2cqw #111;paint-order:stroke fill}
+.top{top:13%;font-size:10.5cqw;-webkit-text-stroke:2cqw #111;paint-order:stroke fill}
+.date{top:58%;font-size:9.5cqw}
+.date span,.sign span{display:inline-block;background:#d3150b;border-radius:2.4cqw;padding:2cqw 4.5cqw}
+.date em{font-style:normal;display:block;font-size:13cqw}
+.sign{top:54%;font-size:24cqw}
+.sign span{border:1.4cqw solid #ffd91c;padding:0 7cqw}
+.end{top:46%;font-size:8.6cqw;left:15cqw;right:15cqw}
+.hook{top:13%;left:8cqw;right:8cqw;font-size:10cqw;line-height:1.25}
+.hook span{background:#fff;color:#111;padding:.6cqw 3cqw;border-radius:1.6cqw;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.end span{display:block;background:#d3150b;padding:3cqw;border-radius:2.4cqw}
+.end em{font-style:normal;display:block;font-size:22cqw;color:#ffd91c;line-height:1}
+.kar{top:13%;font-size:9.2cqw;text-shadow:0 .6cqw 1.6cqw #000c}
+.kar i{font-style:normal}.kar i.on{color:#ffd91c}
+.chip{top:6%;font-size:5cqw;font-weight:700}
+.chip span{background:#d3150b;border-radius:9cqw;padding:1.2cqw 4cqw}
+#safe{position:absolute;inset:0;pointer-events:none;font-size:3.4cqw;color:#fff}
+#safe i{position:absolute;background:#2bb3ff55;border:1px dashed #fff;font-style:normal;padding:1cqw}
+
+.play{display:grid;grid-template-columns:48px 1fr;gap:8px 12px;align-items:center;width:100%}#clock{grid-column:2}
+.ico{width:48px;height:48px;flex:none;border-radius:50%;border:0;background:var(--ink);color:#fff;display:grid;place-items:center}
+#clock{font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+#track{position:relative;flex:1;display:flex;gap:3px;height:48px;cursor:pointer}
+#track button{border:0;border-radius:6px;background:#b3d6d8;font-size:13px;padding:0;overflow:hidden}
+#track .has{background:#5fc2c4}
+#track .cur{box-shadow:inset 0 0 0 2px var(--green)}
+#needle{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--red);pointer-events:none;border-radius:2px}
+label.ck{display:flex;gap:8px;align-items:center;font-size:14px;min-height:32px}
+.ck input{width:18px;height:18px;accent-color:var(--green)}
+
+.f{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}.bar1 .f{grid-template-columns:minmax(150px,1.2fr) minmax(125px,1fr) .8fr 1.2fr .7fr 1fr}
+.f label{font-size:14px;color:var(--muted)}
+.f input{display:block;width:100%;height:44px;border:1px solid #9cc3c6;border-radius:9px;padding:0 10px;background:#fff;color:var(--ink);font-size:16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.row h2{margin:0}
+.pick{display:inline-flex;align-items:center;min-height:44px;border:1px solid var(--green);color:var(--green);border-radius:9px;padding:0 14px;font-weight:700;font-size:14px;cursor:pointer;background:#fff}
+.pick input,.shot input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.pick:focus-within,.put:focus-within{outline:3px solid #e08a00;outline-offset:2px}
+.shot{background:#fff;border:3px solid transparent;border-radius:16px;padding:10px;display:grid;gap:8px;align-content:start}
+.shot.cur{border-color:var(--green)}.shot.over{border-color:#e08a00;background:#fff6e6}
+.shot .stage{width:100%;max-width:calc(44vh*9/16);min-width:130px;margin:auto;border-radius:10px;display:block;padding:0;border:0;color:#fff}
+.shot .stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.shot label.stage{background:var(--soft);border:2px dashed #5fb0b4;color:#075f66;display:grid;place-items:center;text-align:center;cursor:pointer;font:700 16px/1.5 JUI,"Leelawadee UI",Tahoma,sans-serif}
+.shot label.stage:hover{background:#c9eaea}.shot label.stage:focus-within{outline:3px solid #e08a00;outline-offset:2px}
+.shot label.stage small{display:block;font-weight:400;font-size:14px}
+.num{display:flex;justify-content:space-between;align-items:center;min-height:32px;font-weight:700}.num small{font-weight:400;font-size:14px;color:var(--muted)}
+.shot b{font-size:16px;line-height:1.35}
+.shot p{margin:0;font-size:14px;line-height:1.4;color:var(--muted)}
+.put{position:relative;display:inline-flex;align-items:center;color:var(--green);font-size:14px;font-weight:700;cursor:pointer;min-height:32px;white-space:nowrap}
+.trim{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:13px}
+.trim input{accent-color:var(--green);width:100%}
+.warn{color:#8a3a00!important}
+
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.tabs button{min-width:44px;height:44px;border-radius:9px;border:1px solid #7fb4b8;background:#fff;font-weight:700;padding:0 14px}
+.tabs [aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+#vers .f{margin-bottom:8px}
+#vers p{margin:0;font-size:14px;color:var(--muted)}
+.link{border:0;background:none;color:var(--red);font-size:14px;font-weight:700;min-height:32px;padding:0}
+.wave{height:30px;width:100%;display:block}
+#chk ul{list-style:none;margin:0;padding:0;font-size:14px;line-height:1.4}
+#chk li{display:grid;grid-template-columns:22px 1fr;gap:6px;padding:6px 0}
+#chk svg{margin-top:1px}
+.ok{color:var(--green)}.bad{color:#b3400f}
+#probe{position:absolute;left:-9999px;top:0;width:360px;visibility:hidden}
+dialog{border:0;border-radius:16px;max-width:460px;padding:24px;box-shadow:0 20px 60px #0005}
+dialog::backdrop{background:#0007}
+dialog h2{font-size:20px}dialog ul{padding-left:20px}
+@media(max-width:1180px){.bar1{grid-template-columns:1fr auto}.bar1 .f{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(3,minmax(0,1fr))}.low{grid-template-columns:auto minmax(0,1fr)}#chk{grid-column:1/-1}}
+@media(max-width:760px){main{padding:12px}.bar1{grid-template-columns:minmax(0,1fr)}.bar1 .f{grid-row:auto;grid-template-columns:1fr 1fr}.bar1 .acts{flex-wrap:wrap}.bar1 .go{flex:1 1 auto}.low{grid-template-columns:minmax(0,1fr)}#mid{width:auto}#tpls{grid-template-columns:1fr 1fr}#shots{justify-content:start;scroll-snap-type:x proximity}.shot{scroll-snap-align:start}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#busy{font-size:14px;color:var(--muted);margin:0;min-height:21px}
+.bar{height:12px;border-radius:6px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;background:var(--green);transition:width .3s}
+#dlg{width:min(560px,94vw)}
+.outs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:12px 0}
+.outs video{width:100%;max-height:46vh;border-radius:10px;background:#111;aspect-ratio:9/16}.outs b{display:block}
+.outs small{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.ghost{background:#fff;color:var(--green);border:1px solid var(--green)}
+/* โทนสี: ดำ เงินขาว แต้มรุ้งพาสเทล */
+:root{color-scheme:dark;--ink:#f5f5f7;--muted:#b4b4bc;--line:#34343a;--soft:#26262a;--green:#f5f5f7;--red:#ff8f7a;--rb:linear-gradient(100deg,#8fe3a4,#f3e58a 24%,#ffb78a 44%,#ff9cc6 62%,#b7a1ff 78%,#8ccaff 90%,#8fe3a4);--ios:cubic-bezier(.32,.72,0,1)}
+body{background:#000}main{background:#000}
+:focus-visible,.pick:focus-within,.put:focus-within,.shot label.stage:focus-within{outline-color:#8ccaff}
+header{background:#000;border-color:var(--line)}header p{color:var(--muted)}
+h1{font-size:26px;color:#fff;background:#000;position:relative;overflow:hidden;isolation:isolate}
+.bar1,.card,.shot{background:#161618}dialog{background:#1c1c1f;color:var(--ink)}
+.go{background:var(--rb);color:#111}.ghost{background:#2c2c31;color:var(--ink);border-color:#56565e}
+.pick,.tabs button,.tpn{background:#2c2c31;border-color:#56565e;color:var(--ink)}.tpn small{color:var(--muted)}
+.tabs [aria-pressed=true]{background:#f5f5f7;border-color:#f5f5f7;color:#111}
+.f input{background:#0c0c0d;border-color:#56565e}.ck input,.trim input{accent-color:#f5f5f7}
+.tpl[aria-pressed=true]{border-color:transparent;background:linear-gradient(#202024,#202024) padding-box,var(--rb) border-box}
+.shot.over{border-color:#8ccaff;background:#1d2a36}
+.shot label.stage{background:#0c0c0d;border-color:#6a6a73;color:var(--ink)}.shot label.stage:hover{background:#26262a}.shot label.stage small{color:var(--muted)}
+.ico{background:#f5f5f7;color:#111}
+#track button{background:#34343a;color:var(--muted)}#track .has{color:#111;font-weight:700}
+#track .has:nth-child(6n+1){background:#8fe3a4}#track .has:nth-child(6n+2){background:#f3e58a}#track .has:nth-child(6n+3){background:#ffb78a}#track .has:nth-child(6n+4){background:#ff9cc6}#track .has:nth-child(6n+5){background:#b7a1ff}#track .has:nth-child(6n){background:#8ccaff}
+#track .cur{box-shadow:inset 0 0 0 3px #fff}#needle{background:#fff;box-shadow:0 0 0 1px #000}
+.ok{color:#8fe3a4}.bad,.warn{color:#ffb78a!important}.bar i{background:var(--rb)}
+/* สีรุ้งไหลวนไม่มีรอยต่อ */
+@keyframes flow{to{transform:translateX(-50%)}}
+h1::after{content:"";position:absolute;left:0;top:0;bottom:0;width:400%;background:var(--rb) 0 0/50% 100%;mix-blend-mode:multiply;animation:flow 7s linear infinite;will-change:transform}
+/* เลื่อนแผ่นสีด้วย transform ให้การ์ดจอทำ ไม่ต้องวาดใหม่ทุกเฟรม */
+.go:not(.ghost),.bar i,.thumb,.ring{background:none;overflow:hidden;isolation:isolate}.go:not(.ghost){position:relative}.bar i{position:relative}
+.go:not(.ghost)::before,.bar i::before,.thumb::before,.ring::before{content:"";position:absolute;z-index:-1;left:0;top:0;bottom:0;width:400%;background:var(--rb) 0 0/50% 100%;animation:flow 7s linear infinite;will-change:transform}
+/* แท็บแบบ iOS แผ่นเลือกเลื่อนไปหาแท็บที่กด */
+.tabs{position:relative;display:inline-flex;gap:0;background:#2c2c31;border-radius:13px;padding:3px;max-width:100%}
+.tabs button,.tabs [aria-pressed=true]{position:relative;z-index:1;background:none;border:0;min-width:56px;height:42px;transition:color .25s,transform .25s var(--spring)}
+.tabs #vadd{font-weight:400;color:var(--muted)}
+.thumb,.ring{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}
+.thumb{border-radius:10px;box-shadow:0 2px 8px #0008}
+.shot.cur{border-color:transparent}
+#shots{position:relative}.ring{z-index:2;border-radius:16px;padding:3px;-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+dialog[open]{animation:sheet .42s var(--ios)}dialog[open]::backdrop{animation:fade .3s}
+@keyframes sheet{from{transform:translateY(48px) scale(.96);opacity:0}}@keyframes fade{from{opacity:0}}
+/* กระจก: แผ่นโปร่งแสงขอบสะท้อน ลอยบนแสงสีที่ขยับช้า ๆ */
+:root{--muted:#c9c9d2;--glass:linear-gradient(160deg,#ffffff26,#ffffff0f 42%,#ffffff17);--edge:inset 0 1px 0 #ffffff59,inset 0 0 0 1px #ffffff21,0 18px 44px #0007}
+body{background:#07070b;min-height:100vh}main{background:none}
+body::before,body::after{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;will-change:transform}
+body::before{background:radial-gradient(38% 42% at 24% 28%,#7a5cff85,transparent 70%),radial-gradient(34% 40% at 76% 70%,#ff6fa875,transparent 70%);animation:drift 26s ease-in-out infinite alternate}
+body::after{background:radial-gradient(36% 40% at 74% 24%,#2f9dff7a,transparent 70%),radial-gradient(34% 38% at 28% 80%,#25b98a6b,transparent 70%),radial-gradient(22% 26% at 50% 48%,#ffab6b4d,transparent 70%);animation:drift 34s ease-in-out infinite alternate-reverse}
+@keyframes drift{from{transform:translate(-5%,-3%)}to{transform:translate(6%,5%)}}
+header{position:sticky;top:0;z-index:5;background:#0d0d1466;border-color:#ffffff24;backdrop-filter:blur(22px) saturate(1.6);padding:8px 20px}
+h1{background:var(--rb) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent}h1::after{content:none}
+.bar1,.card{background:var(--glass);border-radius:24px;box-shadow:var(--edge)}
+.shot{background:#ffffff14;box-shadow:inset 0 1px 0 #ffffff40,inset 0 0 0 1px #ffffff1c;border-radius:18px}.ring{border-radius:18px}
+.tpn,.tabs,.pick,.ghost{background:#ffffff1f;border-color:#ffffff38;box-shadow:inset 0 1px 0 #ffffff38}.tpn:hover,.pick:hover,.ghost:hover{background:#ffffff30}
+.f input{background:#0000004d;border-color:#ffffff59}
+.shot label.stage{background:#0000003d;border-color:#ffffff80}.shot label.stage:hover{background:#ffffff1f}.shot.over{background:#8ccaff38}
+#track button:not(.has){background:#ffffff2b;color:#fff}.bar{background:#ffffff26}
+dialog{background:#1b1b25c7;backdrop-filter:blur(34px) saturate(1.7);border-radius:26px;box-shadow:var(--edge)}dialog::backdrop{background:#0006;backdrop-filter:blur(8px)}
+.tpl:hover{background:#ffffff1f}.tpl[aria-pressed=true]{background:linear-gradient(#34343f,#34343f) padding-box,var(--rb) border-box}
+/* จอพรีวิวอยู่กลางเสมอ คอลัมน์ซ้ายขวากว้างเท่ากัน */
+main{grid-template:"left mid right" auto "board board board" auto/minmax(250px,340px) minmax(300px,1fr) minmax(250px,340px);align-items:start;padding-top:16px;max-width:1500px;margin:auto}
+.bar1{grid-area:left;grid-template-columns:minmax(0,1fr);gap:16px}.bar1 .f{grid-column:auto;grid-row:auto;grid-template-columns:1fr 1fr}
+#mid{grid-area:mid;width:100%;justify-self:center}#side{grid-area:right;display:grid;gap:18px}#board{grid-area:board}
+#phone{margin-top:8px;width:min(100% - 16px,calc(56vh*9/16),380px);min-width:220px;border-radius:26px;box-shadow:0 0 0 7px #ffffff1f,0 0 0 8px #ffffff52,0 26px 60px #000a}
+#mid .play{max-width:440px;margin-top:8px}#mid .acts{margin:0;justify-content:center}#mid .go{white-space:nowrap}
+.shot .stage{max-width:calc(34vh*9/16)}#shots{grid-auto-columns:minmax(168px,250px)}
+@media(max-width:1040px){main{grid-template:"mid mid" auto "board board" auto "left right" auto/1fr 1fr}}
+@media(max-width:680px){main{grid-template:"mid" auto "board" auto "left" auto "right" auto/minmax(0,1fr)}header p{display:none}}
+@media(prefers-reduced-transparency:reduce){.bar1,.card,dialog,header{background:#1c1c22;backdrop-filter:none}}
+/* ซับไทย บรรทัดเดียวเหนือแคปชัน TikTok */
+.sub{left:7cqw;right:7cqw;bottom:19.5%;font-size:7.6cqw;line-height:1.2;white-space:nowrap;animation:none;-webkit-text-stroke:1.7cqw #111;paint-order:stroke fill}
+.sub i{font-style:normal}.sub i.on{color:#ffd91c}
+#subs{display:grid;gap:12px}#subs h2,#subs p{margin:0}#subs p{font-size:14px;color:var(--muted)}#subs .row{margin:0;flex-wrap:wrap}
+.wd{display:flex;flex-wrap:wrap;gap:6px;max-height:212px;overflow-y:auto;padding:2px}
+.wd button{border:0;border-radius:9px;min-height:36px;padding:4px 10px;background:#ffffff24;color:#fff;box-shadow:inset 0 1px 0 #ffffff38}
+.wd button:hover{background:#ffffff3d}.wd .lo{text-decoration:underline dashed #ffb78a 2px;text-underline-offset:5px}
+.wd .cut{background:#0000004d;color:#a9a9b3;text-decoration:line-through;box-shadow:none}.wd [aria-pressed=true]{background:#f5f5f7;color:#111}
+.ed{display:grid;gap:8px}.ed .row .pick{flex:1}.ed input{height:44px;width:100%;border:1px solid #ffffff59;border-radius:9px;padding:0 10px;background:#0000004d;font-size:16px}
+.seg{position:relative;display:grid;grid-template-columns:repeat(3,1fr);background:#ffffff1f;border-radius:13px;padding:3px;box-shadow:inset 0 1px 0 #ffffff38}
+.seg button{position:relative;z-index:1;border:0;background:none;min-height:42px;padding:0 4px;font-size:14px;font-weight:700}.seg [aria-pressed=true]{color:#111}
+.mthumb,.lthumb{position:absolute;left:0;top:0;border-radius:10px;overflow:hidden;isolation:isolate;pointer-events:none;box-shadow:0 2px 8px #0008}
+.mthumb::before,.lthumb::before{content:"";position:absolute;z-index:-1;left:0;top:0;bottom:0;width:400%;background:var(--rb) 0 0/50% 100%;animation:flow 7s linear infinite;will-change:transform}
+#upb{border:0;border-radius:999px;padding:9px 18px;min-height:40px;margin-left:auto;font:600 15px/1.2 inherit;font-family:inherit;color:#0b0b12;background:linear-gradient(90deg,#8ef3a0,#ffe27a,#ff9eb5);cursor:pointer;box-shadow:0 4px 22px #ff9eb555}#upb[hidden]{display:none}
+#udlg{width:min(820px,94vw);max-width:none;padding:0;overflow:hidden;background:#0b0b12;color:#fff}
+#udlg .ub{position:absolute;inset:-60px;background:radial-gradient(40% 55% at 12% 10%,#6d4bd8,transparent),radial-gradient(38% 55% at 92% 12%,#1f7fd0,transparent),radial-gradient(34% 50% at 46% 42%,#b88a1c,transparent),radial-gradient(45% 60% at 82% 90%,#8c2f55,transparent),radial-gradient(45% 55% at 12% 96%,#0d4b3c,transparent);filter:blur(34px);opacity:.75;animation:udrift 16s ease-in-out infinite alternate}
+@keyframes udrift{from{transform:translateX(-26px)}to{transform:translateX(26px)}}@media(prefers-reduced-motion:reduce){#udlg .ub{animation:none}}
+#udlg .uc{position:relative;padding:40px 44px 34px;background:linear-gradient(#0000,#000a)}#udlg .uh{display:flex;gap:26px;align-items:center}#udlg h2{font-size:38px;margin:0;font-weight:600}#udlg p{margin:4px 0 0;color:#ffffffc9}
+#udlg .ui{flex:none;width:112px;height:112px;border-radius:26px;padding:8px;background:conic-gradient(from 210deg,#ff5f6d,#ffc371,#8ef3a0,#5ad1ff,#a78bfa,#ff5f6d);box-shadow:0 10px 34px #0009}#udlg .ui b{display:grid;place-items:center;height:100%;border-radius:19px;background:#0b0b12;font-size:48px;font-weight:800}
+#un{margin:24px 0 0;padding-left:20px;color:#ffffffe0;line-height:1.7;min-height:54px}
+#udlg .us{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-top:22px;font-size:18px}#udlg .us b{font-size:40px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums}
+#udlg .bar{height:10px;margin:12px 0;box-shadow:0 0 20px #ff9eb540}#udlg .ui3{display:grid;grid-template-columns:1fr 1fr 1fr;font-size:15px;color:#ffffffdd;min-height:22px;font-variant-numeric:tabular-nums}#udlg .ui3 :nth-child(2){text-align:center}#udlg .ui3 :nth-child(3){text-align:right}
+#udlg .acts{justify-content:flex-end;margin-top:22px}
+@media(max-width:560px){#udlg .uc{padding:26px 22px}#udlg .ui{width:76px;height:76px;border-radius:19px;padding:6px}#udlg .ui b{font-size:32px;border-radius:14px}#udlg h2{font-size:28px}}
+#ldlg{width:min(920px,94vw);max-width:none}#ldlg>div{display:grid;gap:14px}#ldlg p{margin:0;color:var(--muted)}
+#ldlg input:not([type=range]){height:46px;width:100%;border:1px solid #ffffff59;border-radius:11px;padding:0 12px;background:#0000004d;font-size:16px}
+#ldlg label.t{display:grid;gap:6px}#ldlg .file{display:grid;grid-template-columns:auto 1fr;gap:10px}
+#hl{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+#hl article{display:grid;gap:8px;align-content:start;padding:12px;border-radius:16px;background:#ffffff1a;box-shadow:inset 0 1px 0 #ffffff38}
+#hl video{width:100%;height:280px;object-fit:contain;background:#000;border-radius:10px}#hl b{font-variant-numeric:tabular-nums}
+#hl .tx{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;color:#f5f5f7;font-size:15px}
+#hl .why{display:flex;flex-wrap:wrap;gap:5px}#hl .why span{font-size:13px;padding:3px 9px;border-radius:99px;background:#ffffff24}#hl .why .risk{background:#ff9f6b33;color:#ffd0b3}
+/* ระหว่างตัดคลิป หยุดภาพเคลื่อนไหวพื้นหลัง ไม่แย่งแรงเครื่อง */
+body.cutting::before,body.cutting::after,body.cutting header *,body.cutting main *,body.cutting main *::before{animation-play-state:paused!important}
+body.render::before,body.render::after{display:none}
+#probe.draft::before,#probe.draft::after{content:"ตัวอย่าง J edit+\A ยังไม่ใช่ไฟล์จริง";white-space:pre;position:absolute;left:0;right:0;text-align:center;font-weight:700;font-size:8.4cqw;line-height:1.3;color:#ffffff9e;-webkit-text-stroke:.5cqw #0007;paint-order:stroke fill;transform:rotate(-24deg)}
+#probe.draft::before{top:30%}#probe.draft::after{top:72%}
+body.render{background:none;overflow:hidden}
+body.render>*{display:none}
+body.render>#probe{display:block;visibility:visible;left:0;top:0;width:1080px;height:1920px;background:none;border-radius:0}
+</style>
+</head>
+<body>
+<header>
+  <h1>J edit+</h1>
+  <p>ตัดคลิปในเครื่องนี้ ไม่อัปโหลดขึ้นเน็ต และไม่แตะไฟล์ต้นฉบับ<span id="ab"></span></p><button id="upb" hidden></button>
+</header>
+<main>
+  <section class="bar1" aria-label="เทมเพลตและข้อความ">
+    <button class="tpn" id="tp"></button>
+    <div class="f">
+      <label>วันที่ไลฟ์<input type="date" id="date" value="2026-12-25"></label>
+      <label>เวลาเริ่ม<input type="time" id="time" value="18:00"></label>
+      <label>ราคา (บาท)<input id="price" inputmode="numeric" maxlength="5" value="99"></label>
+      <label>สินค้า<input id="prod" maxlength="22" value="หนังสือเตรียมสอบ"></label>
+      <label>คำเด่น<input id="word" maxlength="8" value="โละ"></label>
+      <label>ชื่อช่อง<input id="ch" maxlength="18" value="Jknowledge"></label>
+    </div>
+  </section>
+    <section class="card" id="mid">
+      <div class="stage" id="phone"><div class="bg"></div><div class="ov"></div><div id="safe" hidden><i style="right:0;top:38%;width:14%;height:40%">ปุ่ม TikTok</i><i style="left:0;right:0;bottom:0;height:18%">แคปชัน TikTok</i></div></div>
+      <div class="play"><button class="ico" id="pp" aria-label="เล่น"></button><div id="track"></div><span id="clock"></span></div>
+      <label class="ck"><input type="checkbox" id="sf"> แสดงพื้นที่ที่ TikTok บัง</label>
+    <div class="acts"><button class="go ghost" id="see">ดูทั้งคลิป</button><button class="go ghost" id="dft">ตัวอย่างลายน้ำ</button><button class="go" id="go">ตัดคลิป</button></div>
+    </section>
+  <div id="side">
+    <section class="card" id="vers"></section>
+    <section class="card" id="subs"></section>
+    <section class="card" id="chk"><h2>เช็กก่อนส่งออก</h2><ul></ul></section>
+  </div>
+  <section class="card" id="board" aria-label="สตอรี่บอร์ด">
+    <div class="row" style="flex-wrap:wrap"><label class="ck"><input type="checkbox" id="auto" checked> ตัดช่วงเงียบหัวท้ายให้เอง</label><p id="busy" role="status"></p><button class="pick" id="lv">หาไฮไลต์จากไลฟ์</button><label class="pick">ใส่หลายคลิปตามลำดับ<input type="file" id="many" accept="video/*" multiple></label></div>
+    <div id="shots"></div>
+  </section>
+</main>
+<dialog id="tdlg"><h2>เลือกเทมเพลต</h2><div id="tpls"></div><div class="acts"><button class="go ghost" onclick="this.closest('dialog').close()">ปิด</button></div></dialog>
+<dialog id="ldlg"><h2>หาไฮไลต์จากไลฟ์ย้อนหลัง</h2><div id="lb"></div><div class="acts"><button class="go" id="lgo"></button><button class="go ghost" id="lno">ปิด</button></div></dialog>
+<div class="stage" id="probe" aria-hidden="true"></div>
+<dialog id="udlg" aria-labelledby="uh"><div class="ub" aria-hidden="true"></div><div class="uc"><div class="uh"><span class="ui" aria-hidden="true"><b>J+</b></span><div><h2 id="uh">J edit+</h2><p id="uv"></p></div></div><ul id="un"></ul><div class="us"><span id="ut" role="status"></span><b id="up"></b></div><div class="bar"><i style="width:0"></i></div><div class="ui3"><span id="ul"></span><span id="uz"></span><span id="ur"></span></div><div class="acts"><button class="go ghost" id="uno">ไว้ทีหลัง</button><button class="go" id="ugo">อัปเดต</button></div></div></dialog>
+<dialog id="dlg"><h2></h2><div></div><div class="acts"><button class="go" id="yes" hidden></button><button class="go ghost" id="no" onclick="this.closest('dialog').close()">ปิด</button></div></dialog>
+<script>
+{
+const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const MO=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const V=()=>{const d=$('#date').value.split('-');return{date:d[2]?+d[2]+' '+MO[d[1]-1]:'วันที่?',time:($('#time').value||'--:--').replace(':','.')+' น.',price:esc($('#price').value||'?'),ch:esc($('#ch').value||'ชื่อช่อง'),word:esc($('#word').value||'คำเด่น'),prod:esc($('#prod').value||'สินค้า')}};
+const DATE=v=>`<span>${v.date}<em>${v.time}</em></span>`, END=v=>`<span>เริ่มต้น<em>${v.price}.-</em>${v.date} ${v.time}</span>`;
+/* s = ช็อต [ท่า, วินาที, ซูม, คำพูด]  o = ตัวหนังสือ [เริ่ม, จบ, แบบ, ข้อความ]  ตำแหน่ง 2.5 = กลางช็อตที่ 3 จึงขยับตามเมื่อความยาวช็อตเปลี่ยน */
+const T=[
+{n:'บุกโกดัง',d:'พาเดินโชว์ของ คำสั้นกระแทก',th:.6,s:[
+ ['ผายมือใส่กองหนังสือทีละคำ',2,1,v=>`${v.word}! หนังสือ! ${v.word}! โกดัง!`],['ชี้กล้อง',1.6,1.3,v=>`เริ่มต้นแค่ ${v.price} บาท!`],['เดินเข้าช่องชั้นวาง หยิบเล่มหันกลับมา',4.4,1.05,()=>'ส่งท้ายปีทั้งที หยิบเล่มไหนดีนะ'],['ยื่นกล่องเข้าหากล้อง',2.6,1.4,()=>'ช่วยขนกลับบ้านที!'],['โชว์หนังสือหลายเล่ม แล้วกวักมือ',4.4,1.15,v=>`${v.date} ${v.time} เจอกันในไลฟ์นะคะ`]],
+ o:[[0,.25,'w',v=>v.word],[.25,.5,'w',()=>'หนังสือ'],[.5,.75,'w',v=>v.word],[.75,1,'w',()=>'โกดัง'],[1,2,'m',()=>'เริ่มต้น'],[1.15,2,'red',v=>v.price+'.-'],[2.3,3,'m',()=>'เล่มไหนดี?'],[3,4,'m',()=>'ขนไปให้หมด!'],[4,5,'date',DATE],[4,5,'chip',()=>'<span>● LIVE TikTok</span>']]},
+{n:'โต๊ะแพ็กของ',d:'กล้องนิ่ง คนเดียว ถ่ายง่ายสุด',th:1.6,s:[
+ ['ก้มแพ็กของ แล้วเงยหน้าหากล้อง',2.2,1,v=>`${v.date} ${v.time}`],['ตบโต๊ะ กางแขน',2.8,1.25,v=>`${v.word}สต็อก เริ่มต้นแค่ ${v.price} บาท!`],['ยกกองหนังสือบังหน้า แล้วโผล่ออกข้าง',3,1,v=>`${v.prod} พร้อมขนออกแล้ว!`],['ยื่นนิ้วจิ้มเลนส์',2.6,1.35,v=>`กดติดตามช่อง ${v.ch} ไว้`],['ปิดกล่อง ยิ้มกวักมือ',2.2,1,()=>'แล้วมาเจอกันค่ะ']],
+ o:[[0,1,'mid',v=>v.date+'<br>'+v.time],[1,2,'top',v=>v.word+'สต็อก'],[1.3,2,'yel',v=>v.price+'.-'],[2,3,'mid',v=>v.prod],[3,5,'top',v=>'ติดตาม<br>'+v.ch],[4,5,'date',DATE]]},
+{n:'โละรัวทุกมุม',d:'ตัดไวตามคำ เหมาะกับของหลายกอง',th:.5,s:[
+ ['กองที่ 1 ผายมือ',.5,1,v=>v.word],['กองที่ 2 ผายมือ',.5,1.3,v=>v.word],['กองที่ 3 ผายมือ',.5,1.1,v=>v.word],['กองที่ 4 ผายมือ',.6,1.45,v=>v.word],['ชูเล่มแรกข้างกอง',1.6,1.1,v=>`เล่มนี้ก็${v.word}`],['ชูเล่มที่สองข้างกอง',1.6,1.3,v=>`เล่มนี้ก็${v.word}`],['เขย่งเทียบกองสูง',2.4,1,v=>`กองนี้สูงกว่าพี่แล้ว ${v.word}ให้หมด!`],['เดินจากไกลเข้าหากล้อง',4.4,1,v=>`เจอกันในไลฟ์ ${v.date} ${v.time}`]],
+ o:[[0,7,'sign',v=>`<span>${v.word}</span>`],[7,8,'end',END]]},
+{n:'พูดเต็มจอ',d:'ซับไฮไลต์ตามคำ ซูมสลับใกล้ไกล',th:1.5,s:[
+ ['พูดกับกล้อง ครึ่งตัว',2.6,1,v=>`ใครหา ${v.prod} อยู่`],['ประโยคต่อ เทกเดียวกันได้',2.6,1.28,v=>`เริ่มต้นแค่ ${v.price} บาท`],['ประโยคต่อ เทกเดียวกันได้',2.8,1,v=>`เจอกัน ${v.date} ${v.time}`],['ชี้ลงปุ่มไลฟ์',2.6,1.28,v=>`ในไลฟ์ช่อง ${v.ch}`]],
+ o:[[0,1,'kar',v=>'ใครหา |'+v.prod+' |อยู่'],[1,2,'kar',v=>'เริ่มต้นแค่ |'+v.price+' บาท'],[2,3,'kar',v=>'เจอกัน |'+v.date+' |'+v.time],[3,4,'kar',v=>'ในไลฟ์ช่อง |'+v.ch],[1.4,2,'red',v=>v.price+'.-'],[2,4,'date',DATE],[0,4,'chip',()=>'<span>● LIVE TikTok</span>']]},
+{n:'ไฮไลต์ไลฟ์',d:'ช่วงเด็ดจากไลฟ์ย้อนหลัง ใส่ซับ ซูมสลับ',th:2.5,s:[
+ ['ช่วงแรกของไฮไลต์',4,1,()=>'ประโยคเปิดจากไลฟ์'],['ช่วงกลาง',4,1.15,()=>'เนื้อหาจากไลฟ์'],['ช่วงท้าย',4,1,()=>'ประโยคปิดจากไลฟ์']],
+ o:[[0,3,'chip',()=>'<span>● ช่วงหนึ่งจากไลฟ์</span>'],[2,3,'date',DATE]]}
+];
+T.forEach(p=>p.c=p.s.map(()=>null));           // คลิปที่ใส่ของแต่ละช็อต {url,name,len,in}
+T.forEach(p=>{p.a=0;p.v=[{h:'',e:'',c:null},{h:'หยุดก่อน! โกดังจะโละแล้ว',e:'',c:null},{h:'99 บาทมีอยู่จริง',e:'ตั้งเตือนไว้เลย',c:null}]}); // เวอร์ชัน A คือเทมเพลตเดิม
+T[4].v=[{h:'',e:'',c:null},{h:'ช่วงนี้จากไลฟ์ ต้องฟัง',e:'',c:null}];
+let auto=true;
+const clip=(p,i)=>i==0&&p.v[p.a].c||p.c[i];
+/* ช่วงที่ใช้จริงของคลิป [เริ่ม, จบ, จำนวนเฟรม] ถ้าตัดเงียบกลางคลิปจะมีหลายช่วงต่อกัน */
+const gone=c=>{const R=[],W=c.words||[];W.forEach((w,j)=>{if(!w.x)return;const n=W[j+1],e=n&&n.a-w.b<.3?Math.max(n.a,w.b):w.b,l=R[R.length-1];if(l&&W[j-1].x&&w.a-l[1]<.3)l[1]=e;else R.push([w.a,e])});return R};
+const parts=c=>{let a=c.in;const R=[],C=[...(c.jc&&c.cuts||[]).filter(([x,y])=>x>c.in+.1&&y<c.out-.1),...gone(c)].sort((p,q)=>p[0]-q[0]);
+ for(const[x,y]of C){if(x>=c.out)break;if(x>a+.08)R.push([a,x]);a=Math.max(a,y)}if(c.out>a+.08)R.push([a,c.out]);if(!R.length)R.push([c.in,c.in+.3]);
+ const F=R.map(([a,b])=>Math.max(1,Math.round((b-a)*30))),n=F.reduce((a,b)=>a+b);if(n<9)F[F.length-1]+=9-n;return R.map((q,j)=>[...q,F[j]])};
+const trim=c=>c&&(auto||c.hl)&&c.out, hush=c=>(c.cuts||[]).filter(([x,y])=>x>c.in+.1&&y<c.out-.1).reduce((a,[x,y])=>a+y-x,0);
+const dur=(p,i)=>{const c=clip(p,i);return(trim(c)?parts(c).reduce((a,q)=>a+q[2],0):Math.round(p.s[i][1]*30))/30};
+const src=(c,dt)=>{if(!trim(c))return[c.in+dt,0];const P=parts(c);let j=0;while(j<P.length-1&&dt>=P[j][2]/30-1e-6)dt-=P[j++][2]/30;return[P[j][0]+dt,j]};
+let k=1,t=0,playing=false,last=0,shown='';
+const start=(p,i)=>{let a=0;for(let n=0;n<i;n++)a+=dur(p,n);return a}, tot=p=>start(p,p.s.length);
+const pos=(p,x)=>{const i=Math.floor(x);return i>=p.s.length?tot(p):start(p,i)+(x-i)*dur(p,i)};
+const at=(p,t)=>{let i=0,a=0;while(i<p.s.length-1&&t>=a+dur(p,i)-1e-6)a+=dur(p,i++);return[i,t-a]};
+const R=n=>{const x=Math.sin(n*78.2)*9999;return x-Math.floor(x)};
+/* ฉากแทนชั่วคราวเมื่อยังไม่ใส่คลิป: ชั้นหนังสือ กล่อง และคนแสดง */
+function scene(k,i){const C=['#c8573a','#e0a93b','#3c7d74','#e9e0cc','#7a3f56','#4d6fa3'];let b='';
+ for(let r=0;r<5;r++){let x=-4;for(let n=0;x<180;n++){const w=8+R(i*40+r*9+n+k)*9,h=34+R(n*3+r+i)*14;b+=`<rect x="${x}" y="${58+r*56-h}" width="${w-1.2}" height="${h}" fill="${C[Math.floor(R(n+r*7+i*5+k)*6)]}"/>`;x+=w}b+=`<rect y="${58+r*56}" width="180" height="6" fill="#6d4a31"/>`}
+ const px=[90,74,106,86,96][i%5];
+ return `<svg viewBox="0 0 180 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="180" height="320" fill="#3b2a20"/>${b}<rect width="180" height="320" fill="#1d120b" opacity=".38"/>
+ <path d="M${px-46} 320q2-84 34-92h24q32 8 34 92z" fill="#efe9dd"/><path d="M${px} 228h12q32 8 34 92h-30q6-60-16-92z" fill="#d2c8b6"/><rect x="${px-9}" y="206" width="18" height="28" rx="8" fill="#d99e78"/><ellipse cx="${px}" cy="186" rx="23" ry="28" fill="#eab48e"/><path d="M${px-27} 196q-6-46 27-46t27 46q-6-24-22-28-20 10-32 28z" fill="#2b1a14"/>
+ ${k==1?'<rect y="284" width="180" height="36" fill="#a87443"/><rect x="18" y="262" width="54" height="24" fill="#d8a76c"/><rect x="104" y="270" width="44" height="16" fill="#c8573a"/>':`<rect x="${px+18}" y="236" width="34" height="46" rx="2" fill="#c8573a" transform="rotate(${8-i*4} ${px+35} 259)"/>`}</svg>`}
+const TOP=['w','m','top','kar'];
+const sub={on:false,busy:false,pick:null},snd={fx:false,m:null,vol:-18,name:''};
+const wide=w=>w.replace(/[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g,'').length, glue=(a,b)=>a&&(/[\w.%ๆ]$/.test(a)||/^\w/.test(b))?' ':'';
+/* จัดคำเป็นบรรทัดสั้นที่ยาวใกล้กัน ไม่ข้ามวลี ไม่ข้ามช่วงเงียบ */
+const inside=(c,w)=>{const m=(w.a+w.b)/2;return m>=c.in&&m<c.out}, px=c=>(c&&c.px)??.5;
+function lines(c){const W=(c.words||[]).filter(w=>!w.x&&w.w.trim()&&inside(c,w)),G=[],L=[];
+ W.forEach((w,j)=>{const q=W[j-1];if(!q||w.n||w.a-q.b>.5)G.push([]);G[G.length-1].push(w)});
+ for(const g of G){const all=g.reduce((a,w)=>a+wide(w.w),0),k=Math.ceil(all/15),cap=all/k;let l=null,n=0,left=k;for(const w of g){const z=wide(w.w);if(!l||(left>1&&n+z/2>cap)||n+z>19){l=[];L.push(l);n=0;left--}l.push(w);n+=z}}
+ return L.map((l,j)=>{const z=l[l.length-1].b,n=L[j+1];return{w:l,a:l[0].a,z:n&&n[0].a-z<.6?n[0].a:z+.3}})}
+function caption(p,t){if(!sub.on)return;const[i,dt]=at(p,t),c=clip(p,i);if(!c||!c.words)return;const x=src(c,dt)[0]+1e-3,L=lines(c),j=L.findLastIndex(l=>l.a<=x+.05);if(j<0||x>=L[j].z)return;
+ let h='',q='';const l=L[j].w,n=Math.max(0,l.findLastIndex(w=>w.a<=x+.03));l.forEach((w,m)=>{h+=glue(q,w.w)+`<i${m==n?' class="on"':''}>${esc(w.w)}</i>`;q=w.w});const z=l.reduce((a,w)=>a+wide(glue('',w.w)+w.w),0);return['sub',`<span style="font-size:${Math.min(1,15/z).toFixed(3)}em">${h}</span>`,'s'+i+'-'+j]}
+/* เสียงประกอบตามจังหวะตัวหนังสือและรอยต่อช็อต */
+const FX={w:'impact',red:'coin',yel:'coin',sign:'impact',date:'ding',end:'ding',m:'pop',mid:'pop',top:'pop'};
+function fx(p){const w=p.v[p.a],R=[];if(w.h)R.push([0,'pop']);p.o.forEach(o=>FX[o[2]]&&R.push([pos(p,o[0]),FX[o[2]]]));p.s.forEach((_,i)=>i&&R.push([start(p,i),'whoosh',1]));if(w.e)R.push([Math.max(2,tot(p)-2.4),'ding']);
+ R.sort((a,b)=>(a[2]||0)-(b[2]||0));const K=[];for(const r of R)if(r[0]<tot(p)-.1&&!K.some(q=>Math.abs(q[0]-r[0])<.12))K.push(r);return K.sort((a,b)=>a[0]-b[0]).map(r=>[+r[0].toFixed(3),r[1]])}
+function overlay(p,t,raw){const cap=raw?0:caption(p,t),v=V(),w=raw?{}:p.v[p.a],hk=w.h&&t<2,en=w.e&&t>=Math.max(2,tot(p)-2.4);
+ return [...(hk?[['hook',`<span>${esc(w.h)}</span>`,'h']]:[]),...(en?[['hook',`<span>${esc(w.e)}</span>`,'e']]:[]),...(cap?[cap]:[]),...p.o.filter(o=>!((hk||en)&&TOP.includes(o[2]))&&!(o[2]=='kar'&&sub.on&&!raw&&clip(p,at(p,t)[0])?.words)&&t>=pos(p,o[0])-1e-6&&t<pos(p,o[1])).map(o=>{let h=o[3](v);
+ if(o[2]=='kar'){const w=h.split('|'),a=pos(p,o[0]),j=Math.min(w.length-1,Math.floor((t-a)/(pos(p,o[1])-a)*w.length));h=w.map((x,n)=>`<i class="${n==j?'on':''}">${x}</i>`).join('')}
+ return[o[2],h,o[0]]})]}
+const vids={};
+function draw(){const p=T[k],[i,dt]=at(p,t),bg=$('#phone .bg'),c=clip(p,i),[ct,cj]=c?src(c,dt):[0,0],key=k+'-'+i+'-'+cj+'-'+(c?c.url:'');
+ if(key!=shown){shown=key;Object.values(vids).forEach(v=>playing&&c&&v==vids[c.url]||v.pause());
+  if(c){const v=vids[c.url];if(bg.firstChild!=v||bg.childNodes.length>1)bg.replaceChildren(v);v.currentTime=ct;if(playing)v.play().catch(()=>{})}else bg.innerHTML=scene(k,i)+`<div class="hint">${esc(p.s[i][0])}</div>`;
+  bg.style.transformOrigin=px(c)*100+'% 50%';if(c)vids[c.url].style.objectPosition=px(c)*100+'% 50%';
+  bg.style.transform=c||1?`scale(${c?p.s[i][2]:1+(p.s[i][2]-1)*.35})`:'';
+  document.querySelectorAll('.shot').forEach((e,n)=>e.classList.toggle('cur',n==i));document.querySelectorAll('#track button').forEach((e,n)=>e.classList.toggle('cur',n==i));ring();subs()}
+ else if(c&&!playing)vids[c.url].currentTime=ct;
+ const ov=$('#phone .ov'),L=overlay(p,t),keep=new Set;
+ L.forEach(([cl,h,id])=>{const kid='o'+k+cl+String(id).replace('.','_');keep.add(kid);let e=ov.querySelector('#'+kid);if(!e){e=document.createElement('div');e.id=kid;e.className='o '+cl;ov.append(e)}if(e._h!=h){e.innerHTML=h;e._h=h}});
+ [...ov.children].forEach(e=>keep.has(e.id)||e.remove());
+ $('#needle').style.left=t/tot(p)*100+'%';$('#clock').textContent=t.toFixed(1)+' / '+tot(p).toFixed(1)+' วิ'}
+const mu=new Audio,pool={};mu.loop=true;
+const beep=n=>{const a=pool[n]||=new Audio('/sfx/'+n+'.wav');a.currentTime=0;a.play().catch(()=>{})};
+function tune(){if(!snd.m||!playing)return mu.pause();const u=snd.m=='beat'?'/sfx/beat.m4a':'/work/'+snd.m+'.m4a';if(!mu.src.endsWith(u))mu.src=u;mu.volume=10**(snd.vol/20);const go=()=>{if(!playing)return;mu.currentTime=t%(mu.duration||1e9);mu.play().catch(()=>{})};mu.readyState?go():mu.onloadedmetadata=go}
+function tick(n){if(!playing)return;const was=t;t+=Math.min(.1,(n-last)/1000);last=n;if(t>=tot(T[k])){t=tot(T[k])-.01;play(false)}if(snd.fx)for(const[q,f]of fxs)if(q>=was&&q<t)beep(f);draw();requestAnimationFrame(tick)}let fxs=[];
+function play(on){playing=on;$('#pp').innerHTML=`<svg width="20" height="20" fill="currentColor">${on?'<path d="M4 2h4v16H4zM12 2h4v16h-4z"/>':'<path d="M5 2l13 8-13 8z"/>'}</svg>`;$('#pp').setAttribute('aria-label',on?'หยุด':'เล่น');
+ const [i,d]=at(T[k],t),c=clip(T[k],i);if(on){if(t>=tot(T[k])-.05)t=0;shown='';last=performance.now();fxs=fx(T[k]);requestAnimationFrame(tick)}else if(c)vids[c.url].pause();tune()}
+function tpls(){$('#tpls').innerHTML=T.map((p,j)=>{const tt=pos(p,p.th);return`<button class="tpl" id="t${j}" aria-pressed="${j==k}"><div class="stage"><div class="bg">${scene(j,at(p,tt)[0])}</div>${overlay(p,tt,1).map(([c,h])=>`<div class="o ${c}">${h}</div>`).join('')}</div><span><b>${p.n}</b><small>${p.d}</small><small>${p.s.length} ช็อต ${tot(p).toFixed(0)} วินาที</small></span></button>`}).join('');
+ const p=T[k];$('#tp').innerHTML=`<div class="stage"><div class="bg">${scene(k,at(p,pos(p,p.th))[0])}</div>${overlay(p,pos(p,p.th),1).map(([c,h])=>`<div class="o ${c}">${h}</div>`).join('')}</div><span><b>${p.n}</b><small>เปลี่ยนเทมเพลต</small></span>`;
+ T.forEach((_,j)=>$('#t'+j).onclick=()=>{$('#tdlg').close();const d=Math.sign(j-k);k=j;t=0;shown='';$('#phone .ov').replaceChildren();vers();all();play(false);draw();if(d)document.querySelectorAll('.shot').forEach((e,n)=>!calm()&&e.animate([{transform:`translateX(${d*70}px)`,opacity:0},{transform:'none',opacity:1}],{duration:420,delay:n*25,easing:IOS,fill:'backwards'}))})}
+function list(){const p=T[k],v=V();
+ $('#track').innerHTML=p.s.map((s,i)=>`<button style="flex:${dur(p,i)}" class="${clip(p,i)?'has':''}" aria-label="ไปช็อต ${i+1}">${i+1}</button>`).join('')+'<div id="needle"></div>';
+ document.querySelectorAll('#track button').forEach((b,i)=>b.onclick=()=>{t=start(p,i)+.001;shown='';draw()});
+ const sx=$('#shots').scrollLeft;$('#shots').innerHTML=p.s.map((s,i)=>{const c=clip(p,i),short=c&&c.len-c.in<dur(p,i)-.05;
+  const file=`<input type="file" accept="video/*" data-i="${i}" aria-label="ใส่คลิปช็อต ${i+1}">`;
+  return`<article class="shot" data-n="${i}"><div class="num"><span>ช็อต ${i+1} <small>${dur(p,i).toFixed(1)} วินาที</small></span>${c?`<label class="put">เปลี่ยน${file}</label>`:''}</div>
+  ${c?`<button class="stage" data-g="${i}" aria-label="ดูช็อต ${i+1}"><img alt="" data-th="${c.u||c.id}" ${c.th?`src="${c.th}"`:'hidden'} style="transform-origin:${px(c)*100}% 50%;transform:scale(${s[2]})">${overlay(p,start(p,i)+dur(p,i)*.7).map(([q,h])=>`<div class="o ${q}">${h}</div>`).join('')}</button>`:`<label class="stage"><span>ใส่คลิป<small>หรือลากมาวาง</small></span>${file}</label>`}
+  <b>${esc(s[0])}</b><p>“${s[3](v)}”</p>${c?`${wave(c)}<div class="trim"><span>เริ่ม</span><input type="range" aria-label="จุดเริ่มช็อต ${i+1}" data-r="${i}" min="0" max="${Math.max(0,c.len-.3).toFixed(2)}" step=".05" value="${c.in}"><span>${c.in.toFixed(1)} วิ</span></div>${c.ar>.6?`<div class="trim"><span>ซ้าย</span><input type="range" aria-label="เลื่อนภาพซ้ายขวา ช็อต ${i+1}" data-px="${i}" min="0" max="1" step=".02" value="${px(c)}"><span>ขวา</span></div>`:''}${trim(c)?`<div class="trim"><span>จบ</span><input type="range" aria-label="จุดจบช็อต ${i+1}" data-e="${i}" min="0" max="${c.len.toFixed(2)}" step=".05" value="${c.out}"><span>${c.out.toFixed(1)} วิ</span></div>`:''}`:''}${short?`<p class="warn">คลิปเหลือ ${(c.len-c.in).toFixed(1)} วินาที สั้นกว่าช็อตนี้</p>`:''}${trim(c)&&hush(c)>0?`<label class="ck"><input type="checkbox" data-j="${i}" ${c.jc?'checked':''}> ตัดช่วงเงียบกลางคลิป ${hush(c).toFixed(1)} วินาที</label>`:''}${c&&!c.out?'<p class="warn">ไม่พบเสียงพูด ใช้ความยาวของเทมเพลต</p>':''}</article>`}).join('');$('#shots').scrollLeft=sx;queueMicrotask(ring);
+ const nowI=at(p,t)[0];document.querySelectorAll('.shot').forEach((e,n)=>{e.classList.toggle('cur',n==nowI);
+  e.ondragover=x=>{x.preventDefault();e.classList.add('over')};e.ondragleave=x=>e.contains(x.relatedTarget)||e.classList.remove('over');
+  e.ondrop=x=>{x.preventDefault();e.classList.remove('over');const L=[...x.dataTransfer.files];L.length>1?many(L):L[0]&&add(n,L[0])}});
+ document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>seePlay(start(p,+b.dataset.g)+.001));
+ document.querySelectorAll('[data-i]').forEach(e=>e.onchange=()=>e.files[0]&&add(+e.dataset.i,e.files[0]));
+ document.querySelectorAll('[data-px]').forEach(e=>{const c=clip(p,+e.dataset.px);e.oninput=()=>{c.px=+e.value;play(false);t=start(p,+e.dataset.px)+.001;shown='';draw()};e.onchange=()=>snap(c)});
+ document.querySelectorAll('[data-r]').forEach(e=>{e.oninput=()=>{const c=clip(p,+e.dataset.r);c.in=trim(c)?Math.min(+e.value,c.out-.3):+e.value;e.value=c.in;e.nextElementSibling.textContent=(+e.value).toFixed(1)+' วิ';play(false);t=start(p,+e.dataset.r)+.001;draw()};e.onchange=()=>{all0()}});
+ document.querySelectorAll('[data-j]').forEach(e=>e.onchange=()=>{const i=+e.dataset.j;clip(p,i).jc=e.checked;play(false);t=start(p,i)+.001;all0()});
+ document.querySelectorAll('[data-e]').forEach(e=>{e.oninput=()=>{const i=+e.dataset.e,c=clip(p,i);c.out=Math.max(+e.value,c.in+.3);e.value=c.out;e.nextElementSibling.textContent=c.out.toFixed(1)+' วิ';play(false);t=start(p,i)+dur(p,i)-.04;shown='';draw()};e.onchange=all0})}
+const all0=()=>{list();shown='';draw();check();T[k].s.forEach((_,i)=>snap(clip(T[k],i)))};
+/* ภาพนิ่งบนการ์ด ดึงจากคลิปตรงจุดเริ่ม */
+function snap(c){if(!c||c.thAt===c.in+'/'+px(c))return;c.thAt=c.in+'/'+px(c);const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=c.url;
+ v.onloadeddata=()=>{v.currentTime=Math.min(c.in+.4,c.len-.1)};
+ v.onseeked=()=>{const q=document.createElement('canvas');q.width=360;q.height=640;const z=Math.max(360/v.videoWidth,640/v.videoHeight),w=v.videoWidth*z,h=v.videoHeight*z;q.getContext('2d').drawImage(v,(360-w)*px(c),(640-h)/2,w,h);c.th=q.toDataURL('image/jpeg',.8);v.removeAttribute('src');v.load();document.querySelectorAll(`[data-th="${c.u||c.id}"]`).forEach(m=>{m.src=c.th;m.hidden=false})}}
+/* หาช่วงพูดจากความดังเสียงทุก 20 ms แล้วเผื่อหัว 0.1 ท้าย 0.14 วินาที ตามกฎตัดคลิปเดิม */
+function hear(L){const pk=Math.max(...L),fl=[...L].sort((a,b)=>a-b)[Math.floor(L.length*.1)],th=Math.min(pk-18,Math.max(-45,pk-32,fl+6)); // fl = เสียงรบกวนพื้นหลัง
+  const on=L.findIndex((q,n)=>q>th&&L[n+1]>th&&L[n+2]>th);if(!L.length||pk<-50||on<0)return{};
+  let off=L.length-1;while(off>on+2&&!(L[off]>th&&L[off-1]>th&&L[off-2]>th))off--;
+  /* เงียบกลางคลิปเกิน 0.6 วินาที เสียงกระแทกสั้นกว่า 3 ช่องไม่นับเป็นคำพูด */
+  const V=L.filter(x=>x>th).sort((a,b)=>a-b),cuts=[];let e=on;for(let n=on;n<=off-2;n++)if(L[n]>th&&L[n+1]>th&&L[n+2]>th){if(n-e>30)cuts.push([e*.02+.14,n*.02-.1]);e=n+3}else if(n==e&&L[n]>th)e++;
+  return{on:Math.max(0,on*.02-.1),out:(off+1)*.02+.14,th,cuts,jc:V[V.length>>1]-fl>=18}} // เสียงพูดไม่เด่นพอ อาจเป็นช็อตโชว์ของ จึงไม่ตัดให้เอง
+function wave(c){if(!c.L||!c.L.length)return'';const N=90,n=c.L.length/N;let h='';for(let j=0;j<N;j++){const q=Math.max(...c.L.slice(Math.floor(j*n),Math.max(Math.floor(j*n)+1,Math.floor((j+1)*n)))),y=Math.max(1.5,(q+55)/55*32),x=j/N*c.len,k=trim(c)?parts(c).some(q=>x>=q[0]-.02&&x<=q[1]):x>=c.in-.02;h+=`<rect x="${j*4}" y="${(34-y)/2}" width="2.6" height="${y}" fill="${k?'#f5f5f7':'#55555c'}"/>`}return`<svg class="wave" viewBox="0 0 ${N*4} 34" preserveAspectRatio="none" role="img" aria-label="คลื่นเสียง สีเขียวคือช่วงที่ใช้">${h}</svg>`}
+/* เวลาจากโมเดลคลาดได้ราว 0.1–0.3 วินาที เลื่อนไปจุดเริ่มเสียงจริง หรือจุดที่เบาที่สุดใกล้ ๆ */
+function settle(c,W){const L=c.L,q=x=>L[Math.max(0,Math.min(L.length-1,Math.round(x/.02)))],th=c.th0;
+ W.forEach((w,j)=>{let a=w.a;if(q(a)<=th){let x=a;while(x<a+.36&&q(x)<=th)x+=.02;if(q(x)>th)a=Math.max(0,x-.04)}else{const lo=j?W[j-1].a+.08:0;let m=a,z=q(a)-1;for(let x=a-.2;x<=a+.081;x+=.02){const s=q(x)+15*Math.abs(x-a);if(x>lo&&s<z){z=s;m=x}}a=m}w.a=j?Math.max(a,W[j-1].a+.04):Math.max(0,a)});
+ W.forEach((w,j)=>{const n=W[j+1]?W[j+1].a:Math.min(c.len,w.a+1.2);let b=n;while(b>w.a+.1&&q(b-.02)<=th)b-=.02;w.b=n-b<.12?n:Math.min(n,b+.05)});return W}
+function tidy(w){const ch=$('#ch').value||'J-Knowledge';return w.replace(/^live/i,'ไลฟ์').replace(/^pro$/i,'โปร').replace(/^feed$/i,'ฟีด').replace(/^J[-. ]?(k?now?l\w*|nor\w*)$|^(gen(er|o)\w*|jeno\w*)$/i,ch).replace(/\s*ๆ/g,' ๆ').replace(/[.,!?]+$/,m=>/^[!?]/.test(m)?m:'')}
+const used=p=>[...new Set([...p.c,...p.v.map(w=>w.c)])].filter(c=>c&&c.out);
+/* รอยต่อช็อตของไฮไลต์ต้องอยู่ระหว่างคำ ไม่ใช่กลางคำ */
+function seam(L){L.forEach((c,j)=>{const n=L[j+1];if(!c.hl||!n||n.id!=c.id||Math.abs(n.in-c.out)>.01)return;let b=null;for(const w of c.words)if(Math.abs(w.a-c.out)<.5&&(b==null||Math.abs(w.a-c.out)<Math.abs(b-c.out)))b=w.a;if(b!=null&&b>c.in+.5&&b<n.out-.5)c.out=n.in=n.on=b})}
+async function listenAll(again){const p=T[k],L=used(p).filter(c=>again||!c.words);if(sub.busy)return;if(!L.length)return say('ยังไม่มีเสียงให้ถอด','<p>ใส่คลิปที่มีเสียงพูดก่อน แล้วกดอีกครั้ง</p>');
+ sub.busy=true;play(false);subs();try{const list=L.filter((c,j)=>L.findIndex(d=>d.id==c.id)==j).map(c=>c.len<=20?{id:c.id,a:0,b:c.len}:{id:c.id,a:Math.max(0,c.in-.3),b:Math.min(c.len,c.out+.3)});
+  const hint='น้อง ๆ ตอนนี้ช่อง '+($('#ch').value||'J-Knowledge')+' กำลังไลฟ์อยู่นะคะ'; // ใบ้สั้น ๆ พอ ใบ้ยาวทำให้โมเดลแปลเป็นอังกฤษ
+  const r=await fetch('/api/listen',{method:'POST',body:JSON.stringify({list,hint})}),j=await r.json();if(!r.ok)throw Error(j.error);
+  L.forEach(c=>c.words=settle(c,(j[c.id]||[]).map(w=>({...w,w:tidy(w.w)})).filter(w=>w.w)));seam(L);sub.on=true;sub.pick=null}
+ catch(e){say('ถอดเสียงไม่สำเร็จ',`<p>${esc(e.message=='Failed to fetch'?'ติดต่อโปรแกรมไม่ได้ ตรวจว่าหน้าต่าง J edit+ ยังเปิดอยู่':e.message)}</p>`)}
+ finally{sub.busy=false;all0();subs()}}
+function subs(){const p=T[k],i=at(p,t)[0],c=clip(p,i),W=c&&c.words,miss=used(p).filter(c=>!c.words).length,w=W&&sub.pick&&sub.pick.c==c&&W[sub.pick.j],el=$('#subs');
+ const top=$('.wd')&&el._c==c?$('.wd').scrollTop:0;el._c=c;
+ el.innerHTML=`<div class="row"><h2>ซับไทย</h2><label class="ck"><input type="checkbox" id="son" ${sub.on?'checked':''}> ใส่ในคลิป</label></div>
+ <button class="go ${miss||!W?'':'ghost'}" id="ear" ${sub.busy?'disabled':''}>${sub.busy?gpu?'กำลังฟัง ราว 10–30 วินาที':'กำลังฟัง เครื่องนี้ไม่มีการ์ดจอ อาจนาน 3–5 นาที':miss?`ถอดเสียง ${miss} คลิป`:used(p).length?'ถอดเสียงใหม่ทั้งหมด':'ถอดเสียงเป็นซับ'}</button>
+ ${W?`<p>${W.length?`ช็อต ${i+1} แตะคำเพื่อแก้หรือตัดออก${W.some(w=>w.p<.5)?' เส้นประคือคำที่ควรเช็ก':''}`:`ช็อต ${i+1} ไม่พบคำพูด`}</p><div class="wd">${W.map((w,j)=>inside(c,w)?`<button data-w="${j}" class="${w.x?'cut':w.p<.5?'lo':''}" aria-pressed="${!!sub.pick&&sub.pick.c==c&&sub.pick.j==j}">${esc(w.w.trim()||'(ไม่ขึ้นซับ)')}</button>`:'').join('')}</div>`:`<p>${c?'กดถอดเสียง แล้วคำพูดของช็อตนี้จะขึ้นตรงนี้':'ใส่คลิปก่อน แล้วกดถอดเสียง'}</p>`}
+ ${w?`<div class="ed"><input id="wi" maxlength="40" aria-label="แก้คำ" value="${esc(w.w)}"><button class="pick" id="wx" ${auto?'':'disabled'}>${w.x?'เอาคำนี้กลับมา':'ตัดคำนี้ออกจากคลิป'}</button>${w.x?'<div class="row"><button class="pick" data-n="a">ตัดเพิ่มด้านหน้า</button><button class="pick" data-n="b">ตัดเพิ่มด้านหลัง</button></div><p>ยังได้ยินเศษคำ กดเพิ่มทีละนิด แล้วกดเล่นฟังซ้ำ</p>':''}${auto?'':'<p>เปิด "ตัดช่วงเงียบหัวท้ายให้เอง" ก่อน จึงจะตัดคำได้</p>'}</div>`:''}
+ <h2>เสียง</h2><div class="seg" role="group" aria-label="เพลง">${[['','ไม่มีเพลง'],['beat','จังหวะสนุก'],['own','เพลงของฉัน']].map(([v,n])=>`<button data-m="${v}" aria-pressed="${v=='own'?!!snd.m&&snd.m!='beat':(snd.m||'')==v}">${n}</button>`).join('')}</div>
+ ${snd.m?`<div class="trim"><span>เบา</span><input type="range" id="mv" aria-label="ความดังเพลง" min="-30" max="-8" value="${snd.vol}"><span>ดัง</span></div>`:''}${snd.m&&snd.m!='beat'?`<p>${esc(snd.name)} ต้องเป็นเพลงที่มีสิทธิ์ใช้ขายของ</p>`:''}
+ <label class="ck"><input type="checkbox" id="sx" ${snd.fx?'checked':''}> เสียงประกอบตามตัวหนังสือ</label><input type="file" id="mf" accept="audio/*,video/*" hidden>`;
+ if($('.wd'))$('.wd').scrollTop=top;slide('mthumb',$('.seg'),$('.seg [aria-pressed=true]'));
+ const redo=()=>{list();shown='';draw();check()};
+ $('#son').onchange=e=>{sub.on=e.target.checked;redo()};$('#ear').onclick=()=>listenAll(!miss);
+ document.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{const j=+b.dataset.w,x=W[j];play(false);sub.pick=sub.pick&&sub.pick.c==c&&sub.pick.j==j?null:{c,j};if(!x.x)t=start(p,i)+when(c,x.a);shown='';draw()});
+ if(w){$('#wi').oninput=e=>{w.w=e.target.value;w.p=1;const b=$(`[data-w="${sub.pick.j}"]`);b.textContent=w.w.trim()||'(ไม่ขึ้นซับ)';b.classList.remove('lo');drawOnly()};$('#wi').onchange=()=>{list();check()};
+  $('#wi').onkeydown=e=>{if(e.key=='Enter'){sub.pick=null;redo()}};
+  document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{w.o||=[w.a,w.b];if(b.dataset.n=='a')w.a=Math.max(0,w.a-.05);else{const n=W[sub.pick.j+1];w.b=Math.min(c.len,(n&&n.a-w.b<.3?Math.max(n.a,w.b):w.b)+.05)}play(false);t=Math.max(start(p,i),Math.min(start(p,i)+when(c,w.a)-.6,tot(p)-.02));all0()});
+  $('#wx').onclick=()=>{w.x=!w.x;if(!w.x&&w.o){[w.a,w.b]=w.o;delete w.o}play(false);t=Math.min(start(p,i)+when(c,w.a),tot(p)-.02);all0()}}
+ document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const v=b.dataset.m;if(v=='own')return $('#mf').click();snd.m=v||null;subs();tune()});
+ if($('#mv'))$('#mv').oninput=e=>{snd.vol=+e.target.value;mu.volume=10**(snd.vol/20)};
+ $('#sx').onchange=e=>{snd.fx=e.target.checked;fxs=fx(p)};
+ $('#mf').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#busy').textContent='กำลังอ่านเพลง '+f.name+' …';try{const r=await fetch('/api/sound?name='+encodeURIComponent(f.name),{method:'PUT',body:f}),j=await r.json();if(!r.ok)throw Error(j.error);snd.m=j.id;snd.name=f.name;subs();tune()}catch(x){say('ใส่เพลงนี้ไม่ได้',`<p>${esc(x.message)}</p>`)}finally{$('#busy').textContent=''}}}
+/* เวลาในคลิปดิบ → เวลาในช็อตหลังตัด */
+const when=(c,x)=>{if(!trim(c))return Math.max(0,x-c.in);let d=0;for(const[a,b,f]of parts(c)){if(x<a)return d+.002;if(x<b)return d+x-a+.002;d+=f/30}return Math.max(0,d-.04)};
+/* วาดเฉพาะซับใหม่ ไม่สร้างแผงซ้ำ ช่องพิมพ์จึงไม่หลุดโฟกัส */
+function drawOnly(){const p=T[k],[i,dt]=at(p,t),c=clip(p,i);shown=k+'-'+i+'-'+(c?src(c,dt)[1]:0)+'-'+(c?c.url:'');draw()}
+let loading=0;
+async function add(i,f,ver){const p=T[k];loading++;$('#busy').textContent='กำลังอ่าน '+f.name+' …';
+ try{const q=await fetch('/api/clip?name='+encodeURIComponent(f.name),{method:'PUT',body:f}),c=await q.json();if(!q.ok)throw Error(c.error);
+  const a=hear(c.L),v=document.createElement('video');v.playsInline=true;v.preload='auto';v.src=c.url;vids[c.url]=v;
+  Object.assign(c,a,{in:auto&&a.on||0,th0:a.th});delete c.th;if(c.out)c.out=Math.min(c.out,c.len);
+  if(ver)ver.c=c;else p.c[i]=c;if(p==T[k]){play(false);t=start(p,i)+.001}shown='';all();vers();snap(c)}
+ catch(e){say('ใส่คลิปนี้ไม่ได้',`<p>${esc(f.name)}</p><p>${esc(e.message=='Failed to fetch'?'ติดต่อโปรแกรมไม่ได้ ตรวจว่าหน้าต่าง J edit+ ยังเปิดอยู่':e.message)}</p>`)}
+ finally{if(!--loading)$('#busy').textContent=''}}
+function say(h,b){$('#dlg h2').textContent=h;$('#dlg div').innerHTML=b;$('#yes').hidden=true;$('#no').hidden=false;$('#no').textContent='ปิด';$('#dlg').open||$('#dlg').showModal()}
+const L4='ABCDEF', calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches, IOS='cubic-bezier(.32,.72,0,1)', was={};
+/* แผ่นเลือกตัวเดียว เลื่อนจากตำแหน่งเดิมไปหาเป้าหมาย ถึงหน้าจะถูกวาดใหม่ก็ยังต่อเนื่อง */
+function slide(cls,box,el){if(!el)return;let m=box.querySelector('.'+cls);const fresh=!m;if(fresh){m=document.createElement('span');m.className=cls;box.prepend(m)}
+ const n={x:el.offsetLeft,y:el.offsetTop,w:el.offsetWidth,h:el.offsetHeight},o=was[cls];was[cls]=n;if(!n.w)return;
+ if(!fresh&&o&&o.x==n.x&&o.y==n.y&&o.w==n.w&&o.h==n.h)return;
+ const now=!fresh&&new DOMMatrix(getComputedStyle(m).transform);m.getAnimations().forEach(a=>a instanceof CSSAnimation||a.cancel());
+ m.style.width=n.w+'px';m.style.height=n.h+'px';m.style.transform=`translate(${n.x}px,${n.y}px)`;
+ const x=now?now.e:o&&o.x,y=now?now.f:o&&o.y;if(o&&!calm()&&(x!=n.x||y!=n.y))m.animate([{transform:`translate(${x}px,${y}px)`,width:o.w+'px',height:o.h+'px'},{transform:m.style.transform,width:n.w+'px',height:n.h+'px'}],{duration:450,easing:IOS})}
+const push=(el,d)=>el&&!calm()&&el.animate([{transform:`translateX(${d*44}px)`,opacity:0},{transform:'none',opacity:1}],{duration:420,easing:IOS});
+const ring=()=>slide('ring',$('#shots'),document.querySelector('.shot.cur'));
+addEventListener('resize',()=>{ring();slide('thumb',$('.tabs'),$('.tabs [aria-pressed=true]'))});
+function vers(){const p=T[k],w=p.v[p.a];$('#vers').innerHTML=`<h2>เวอร์ชันสำหรับเทียบ ADS</h2><div class="tabs">${p.v.map((_,j)=>`<button aria-pressed="${j==p.a}" aria-label="เวอร์ชัน ${L4[j]}">${L4[j]}</button>`).join('')}${p.v.length<6?'<button id="vadd">เพิ่มเวอร์ชัน</button>':''}</div><div id="vb">${p.a?`<div class="f"><label>ฮุกเปิดบนจอ<input id="vh" maxlength="40" value="${esc(w.h)}"></label><label>ข้อความปิดท้าย<input id="ve" maxlength="30" value="${esc(w.e)}" placeholder="ใช้ตามเทมเพลต"></label></div><div class="row"><label class="put">${w.c?'เปลี่ยนคลิปเปิด':'ใส่คลิปเปิดของเวอร์ชันนี้'}<input type="file" id="vf" accept="video/*" style="position:absolute;opacity:0;width:1px"></label><button class="link" id="vdel">ลบเวอร์ชัน ${L4[p.a]}</button></div><p>${w.c?'ช็อต 1 ใช้คลิปของเวอร์ชันนี้ ช็อตอื่นใช้ร่วมกัน':'ยังไม่ใส่คลิปเปิด จึงเปลี่ยนแค่ตัวหนังสือ'}</p>`:'<p>เวอร์ชัน A เหมือนเทมเพลต กด B หรือ C เพื่อดูแบบเปลี่ยนฮุก</p>'}</div>`;slide('thumb',$('.tabs'),$('.tabs [aria-pressed=true]'));
+ const go=j=>{const d=Math.sign(j-p.a);p.a=j;t=0;shown='';$('#phone .ov').replaceChildren();vers();all();if(d){push($('#vb'),d);document.querySelectorAll('.shot .stage .o').forEach(e=>push(e,d))}};
+ [...document.querySelectorAll('.tabs [aria-pressed]')].forEach((b,j)=>b.onclick=()=>{play(false);go(j)});
+ if($('#vadd'))$('#vadd').onclick=()=>{play(false);p.v.push({h:'ฮุกใหม่',e:'',c:null});go(p.v.length-1);$('#vh').select()};
+ if(!p.a)return;
+ $('#vh').oninput=e=>{w.h=e.target.value;play(false);t=.5;draw();check();list()};$('#ve').oninput=e=>{w.e=e.target.value;play(false);t=tot(p)-.5;draw();check();list()};
+ $('#vf').onchange=e=>e.target.files[0]&&add(0,e.target.files[0],w);
+ $('#vdel').onclick=()=>{play(false);if(w.c){delete vids[w.c.url]}p.v.splice(p.a,1);go(p.a-1)}}
+/* ตรวจจริงจากข้อความ ความยาว และตำแหน่งตัวหนังสือที่วัดจากจอจำลอง */
+const RISK=/ที่สุด|อันดับ ?(1|หนึ่ง)|การันตี|รับประกัน|100 ?%|สอบติดแน่|ติดชัวร์|กว่าทุกที่|ถูกกว่าทุก/;
+let issues=[];
+function check(){const p=T[k],v=V(),out=[],keep=p.a,pr=$('#probe'),hit=new Set,risk=new Set;let longest=0;
+ p.v.forEach((w,j)=>{p.a=j;const T0=tot(p);longest=Math.max(longest,T0);for(const m of [w.h,w.e])if(RISK.test(m))risk.add(m);
+  const marks=new Set([.1,T0-.1]);if(sub.on)p.s.forEach((_,i)=>{const c=clip(p,i);if(c&&c.words)lines(c).forEach(l=>marks.add(start(p,i)+when(c,(l.a+l.w[l.w.length-1].b)/2)))});p.o.forEach(o=>marks.add((pos(p,o[0])+pos(p,o[1]))/2));
+  for(const m of marks){pr.innerHTML=overlay(p,m).map(([c,h])=>`<div class="o ${c}" style="animation:none">${h}</div>`).join('');const S=pr.getBoundingClientRect();
+   for(const e of pr.children){const g=document.createRange();g.selectNodeContents(e);for(const q of g.getClientRects()){const R=(q.right-S.left)/S.width,L=(q.left-S.left)/S.width,A=(q.top-S.top)/S.height,B=(q.bottom-S.top)/S.height;if(B>.82||L<0||R>1||(R>.86&&B>.38&&A<.78))hit.add(e.innerHTML.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim())}}}});
+ p.a=keep;pr.innerHTML='';
+ for(const i of ['word','prod','ch'])if(RISK.test($('#'+i).value))risk.add($('#'+i).value);
+ const d=$('#date').value,tm=$('#time').value,past=d&&tm&&new Date(d+'T'+tm)<new Date;
+ out.push(!d||!tm?[0,'ยังไม่ใส่วันหรือเวลาไลฟ์']:past?[0,'วันเวลาไลฟ์ผ่านไปแล้ว']:[1,`มีวันเวลา ${v.date} ${v.time}`]);
+ const odd=p.v.flatMap(w=>[...(w.h+' '+w.e).matchAll(/(\d+) ?(?:บาท|\.-)/g)].map(m=>m[1])).find(n=>n!=$('#price').value);
+ out.push(odd?[0,`ฮุกบอก ${odd} บาท แต่ราคาเริ่มต้นคือ ${v.price}`]:/^\d+$/.test($('#price').value)?[1,`ราคา ${v.price} บาท`]:[0,'ราคาต้องเป็นตัวเลข']);
+ out.push(hit.size?[0,'ตัวหนังสือโดน TikTok บังหรือล้นจอ: '+[...hit].slice(0,2).join(', ')]:[1,'ตัวหนังสือไม่โดนปุ่ม TikTok']);
+ out.push(longest>20?[0,`ยาว ${longest.toFixed(1)} วินาที เกิน 20`]:[1,`ยาวไม่เกิน 20 วินาที (${longest.toFixed(1)})`]);
+ out.push(risk.size?[0,'คำที่ต้องมีหลักฐาน: '+[...risk].slice(0,2).map(esc).join(', ')]:[1,'ไม่พบคำโฆษณาเสี่ยง']);
+ if(sub.on){const n=used(p).filter(c=>!c.words).length;out.push(n?[0,`ยังไม่ได้ถอดซับ ${n} คลิป`]:[1,'มีซับไทยครบ']);const x=used(p).map(c=>lines(c).map(l=>l.w.map(w=>w.w).join('')).join(' ')).find(x=>RISK.test(x));if(x)out.push([0,'ซับมีคำที่ต้องมีหลักฐาน: '+esc(x.match(RISK)[0])])}
+ const miss=p.c.filter(c=>!c).length;out.push(miss?[0,`ยังขาดคลิปดิบ ${miss} ช็อต`]:[1,'คลิปดิบครบทุกช็อต']);
+ issues=out.filter(o=>!o[0]);
+ $('#chk ul').innerHTML=out.map(([ok,m])=>`<li class="${ok?'ok':'bad'}"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-label="${ok?'ผ่าน':'ต้องแก้'}">${ok?'<path d="M4 10l4 5 8-10"/>':'<path d="M10 3v9M10 15v2"/>'}</svg><span>${m}</span></li>`).join('');
+ $('#go').textContent=p.v.length>1?`ตัดคลิป ${p.v.length} เวอร์ชัน`:'ตัดคลิป'}
+function all(){tpls();list();draw();check()}
+const many=async L=>{const fs=L.sort((a,b)=>a.name.localeCompare(b.name,'th',{numeric:true}));for(let i=0;i<Math.min(fs.length,T[k].s.length);i++)await add(i,fs[i])};
+$('#many').onchange=async e=>{const L=[...e.target.files];e.target.value='';await many(L)};
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>e.preventDefault()); // วางพลาดนอกการ์ด ไม่ให้เบราว์เซอร์เปิดไฟล์ทับหน้า
+$('#tp').onclick=()=>$('#tdlg').showModal();
+const seePlay=x=>{$('#mid').scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});t=x;shown='';play(true)};
+$('#see').onclick=()=>seePlay(0);
+const FI=['date','time','price','ch','word','prod'];FI.forEach(i=>$('#'+i).oninput=()=>{shown='';all()});
+/* ---------- หาไฮไลต์จากไลฟ์ย้อนหลัง ---------- */
+let gpu=true;
+if(location.hash!='#render')fetch('/api/about').then(r=>r.json()).then(a=>{gpu=a.gpu!==false;$('#ab').textContent=(a.version?' · รุ่น '+a.version:'')+(gpu?'':' · เครื่องนี้ไม่มีการ์ดจอ NVIDIA จึงถอดซับช้ากว่า')}).catch(()=>{});
+const lv={id:null,file:'',mode:'fast',marks:'',job:null,err:''}, clock=s=>{s=Math.floor(s);const h=Math.floor(s/3600);return(h?h+':':'')+String(Math.floor(s/60)%60).padStart(h?2:1,'0')+':'+String(s%60).padStart(2,'0')}, lost=e=>esc(e.message=='Failed to fetch'?'ติดต่อโปรแกรมไม่ได้ ตรวจว่าหน้าต่าง J edit+ ยังเปิดอยู่':e.message);
+const ask=async(u,b)=>{const r=await fetch(u,{method:'POST',body:JSON.stringify(b||{})}),j=await r.json();if(!r.ok)throw Error(j.error);return j};
+/* รับ 45 หรือ 1:20 (ชั่วโมง:นาที) */
+const minutes=x=>x.split(/[\s,]+/).filter(Boolean).map(q=>{const m=/^(?:(\d+)[:.])?(\d+)$/.exec(q);if(!m)throw Error('นาทีที่ยอดพุ่ง ใส่แบบ 45 หรือ 1:20');return((+m[1]||0)*60+ +m[2])*60});
+function liveUI(){const j=lv.job,b=$('#lb'),busy=j&&!j.done;$('#lgo').hidden=false;$('#lno').textContent=busy?'ซ่อนไว้ก่อน':'ปิด';
+ if(busy){b.innerHTML=`<p>${esc(j.name)} ยาว ${clock(j.len)}</p><p id="ls" role="status"></p><div class="bar"><i style="width:0"></i></div><p>ใช้งานหน้าอื่นต่อได้ระหว่างรอ</p>`;$('#lgo').textContent='หยุด';$('#lgo').onclick=()=>ask('/api/live-stop',{id:lv.id}).catch(()=>{});return liveBar()}
+ if(j&&j.list.length){b.innerHTML=`<p>${esc(j.name)} พบ ${j.list.length} ช่วง จากที่ฟัง ${Math.round(Math.min(j.heard,j.len)/60)} นาทีของ ${Math.round(j.len/60)} นาที ดูก่อนเลือก คำในนี้ถอดแบบเร็วจึงอาจเพี้ยน</p><div id="hl">${j.list.map((h,n)=>`<article><video controls playsinline preload="metadata" src="${esc(h.url)}"></video><b>${clock(h.a)} ยาว ${Math.round(h.b-h.a)} วินาที</b><div class="tx">${esc(h.text)}</div><div class="why">${h.why.map(x=>`<span>${esc(x)}</span>`).join('')}${h.risk?`<span class="risk">มีคำเสี่ยง: ${esc(h.risk)}</span>`:''}</div><button class="pick" data-h="${n}">ใช้ช่วงนี้</button></article>`).join('')}</div>`;
+  $('#lgo').textContent='หาจากไฟล์อื่น';$('#lgo').onclick=()=>{lv.job=null;liveUI()};
+  document.querySelectorAll('#hl video').forEach(v=>v.onplay=()=>document.querySelectorAll('#hl video').forEach(o=>o!=v&&o.pause()));
+  document.querySelectorAll('[data-h]').forEach(e=>e.onclick=()=>useLive(+e.dataset.h,e));return}
+ const M=[['fast','เร็ว'],['more','ละเอียด'],['all','ทั้งไลฟ์']],about={fast:'ฟังช่วงเด่น 15 ช่วง ราว 5–6 นาที',more:'ฟังช่วงเด่น 45 ช่วง ราว 15–20 นาที',all:'ฟังทุกคำ ใช้เวลาราว 70% ของความยาวไลฟ์ เช่น ไลฟ์ 3 ชั่วโมงราว 2 ชั่วโมง'};
+ if(!gpu)Object.assign(about,{fast:'ฟังช่วงเด่น 15 ช่วง เครื่องนี้ไม่มีการ์ดจอ NVIDIA ใช้เวลาราว 40 นาที',more:'ฟังช่วงเด่น 45 ช่วง เครื่องนี้ใช้เวลาราว 2 ชั่วโมง ควรเปิดทิ้งไว้',all:'ฟังทุกคำ เครื่องนี้ช้ากว่าความยาวไลฟ์หลายเท่า ไม่แนะนำ'});
+ b.innerHTML=`${j?`<p role="alert">${esc(j.error||'ไม่พบช่วงที่เด่นพอ ลองแบบละเอียด หรือใส่นาทีที่ยอดพุ่ง')}</p>`:lv.err?`<p role="alert">${lv.err}</p>`:''}
+ <div class="file"><button class="pick" id="lf">เลือกไฟล์ไลฟ์</button><input id="lp" aria-label="ที่อยู่ไฟล์ไลฟ์" placeholder="หรือวางที่อยู่ไฟล์ เช่น E:\\ไลฟ์\\11-12.mp4" value="${esc(lv.file)}"></div>
+ <div class="seg" role="group" aria-label="ความละเอียด">${M.map(([v,n])=>`<button data-l="${v}" aria-pressed="${v==lv.mode}">${n}</button>`).join('')}</div><p>${about[lv.mode]}</p>
+ <label class="t">นาทีที่ยอดพุ่ง (ไม่ใส่ก็ได้)<input id="lm" placeholder="เช่น 45, 1:20" value="${esc(lv.marks)}"></label><p>ดูจากกราฟทุก 5 นาทีในแดชบอร์ดไลฟ์ นับจากต้นไฟล์ ใส่แล้วจะฟังรอบ ๆ นาทีนั้นก่อน</p>`;
+ slide('lthumb',$('#lb .seg'),$('#lb .seg [aria-pressed=true]'));
+ $('#lp').oninput=e=>lv.file=e.target.value;$('#lm').oninput=e=>lv.marks=e.target.value;
+ document.querySelectorAll('[data-l]').forEach(e=>e.onclick=()=>{lv.mode=e.dataset.l;liveUI()});
+ $('#lf').onclick=async e=>{e.target.disabled=true;e.target.textContent='เลือกในหน้าต่างที่เปิดขึ้น';try{const r=await ask('/api/live-file');if(r.file)lv.file=r.file;lv.err=''}catch(x){lv.err=lost(x)}if(!lv.job||lv.job.done)liveUI()};
+ $('#lgo').textContent='เริ่มหา';$('#lgo').onclick=async()=>{try{if(!lv.file.trim())throw Error('เลือกไฟล์ไลฟ์ก่อน');const r=await ask('/api/live',{file:lv.file,mode:lv.mode,marks:minutes(lv.marks)});lv.err='';lv.id=r.id;lv.job={...r,done:false,list:[],pct:0,step:'เปิดไฟล์'};liveUI();liveWait()}catch(x){lv.job=null;lv.err=lost(x);liveUI()}}}
+function liveBar(){const j=lv.job,x=j.step+' '+Math.round(j.pct*100)+'%'+(j.left>60?` เหลือราว ${Math.ceil(j.left/60)} นาที`:'');if($('#ls')){$('#ls').textContent=x;$('#lb .bar i').style.width=j.pct*100+'%'}$('#lv').textContent=j.done?j.list.length?`ไฮไลต์พร้อมแล้ว ${j.list.length} ช่วง`:'หาไฮไลต์จากไลฟ์':`กำลังหาไฮไลต์ ${Math.round(j.pct*100)}%`}
+async function liveWait(){let miss=0;for(;;){await new Promise(r=>setTimeout(r,700));try{const r=await fetch('/api/live/'+lv.id),j=await r.json();if(!r.ok)throw Error(j.error);miss=0;lv.job=j}catch(e){if(++miss<5)continue;lv.job=null;lv.err=lost(e);$('#lv').textContent='หาไฮไลต์จากไลฟ์';return liveUI()}liveBar();if(lv.job.done)return liveUI()}}
+/* แบ่งไฮไลต์เป็น 3 ช็อตตรงจุดที่เบาหรือจบวลี แล้วซูมสลับ */
+function thirds(c,a,b,P){const q=x=>{const n=Math.round(x/.02);return(c.L.slice(Math.max(0,n-2),n+3).reduce((s,y)=>s+y,0)/5)||-90},R=[];
+ for(const f of [1/3,2/3]){const m=a+(b-a)*f;let g=m,z=1e9;for(let x=m-(b-a)*.14;x<=m+(b-a)*.14;x+=.02){const s=q(x)+6*Math.abs(x-m)-(P.some(p=>Math.abs(p.b-x)<.25)?8:0);if(s<z){z=s;g=x}}R.push(g)}return[a,...R,b]}
+async function useLive(n,e){if(sub.busy||loading)return;const all=document.querySelectorAll('[data-h]');all.forEach(x=>x.disabled=true);e.textContent='กำลังตัดจากไฟล์เต็ม';
+ try{const r=await ask('/api/live-use',{id:lv.id,n}),c=r.clip,h=hear(c.L),v=document.createElement('video');v.playsInline=true;v.preload='auto';v.src=c.url;vids[c.url]=v;
+  const a=r.parts.length?Math.max(0,r.parts[0].a-.15):0,b=r.parts.length?Math.min(c.len,r.parts[r.parts.length-1].b+.2):c.len,X=thirds(c,a,b,r.parts);
+  play(false);k=4;T[4].a=0;T[4].c=[0,1,2].map(i=>({...c,u:c.id+'-'+i,hl:1,in:X[i],on:X[i],out:X[i+1],th0:h.th??-45,cuts:h.cuts||[],jc:!!h.jc}));t=0;shown='';$('#phone .ov').replaceChildren();$('#ldlg').close();vers();all0x();await listenAll()}
+ catch(x){say('ใช้ช่วงนี้ไม่ได้',`<p>${lost(x)}</p>`)}finally{all.forEach(x=>x.disabled=false);e.textContent='ใช้ช่วงนี้'}}
+const all0x=()=>{all();T[4].c.forEach(snap)};
+$('#lv').onclick=()=>{liveUI();$('#ldlg').showModal();if(!lv.job||lv.job.done)liveUI()};$('#lno').onclick=()=>$('#ldlg').close();
+$('#ldlg').addEventListener('close',()=>document.querySelectorAll('#hl video').forEach(v=>v.pause()));
+/* เปิดหน้าใหม่ระหว่างหา หรือหลังหาเสร็จ ให้กลับมาที่งานเดิม */
+if(location.hash!='#render')fetch('/api/live/last').then(r=>r.ok&&r.status!=204?r.json():null).then(j=>{if(!j||!j.id||lv.job)return;lv.id=j.id;lv.job=j;if(j.done)liveBar();else{liveUI();liveWait()}}).catch(()=>{});
+
+/* อัปเดตแบบกดปุ่มเดียว */
+const uz=b=>b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';let upS=null,upOn=false;
+const upGet=look=>fetch('/api/update'+(look?'?look':''),{signal:AbortSignal.timeout(12000)}).then(r=>r.json());
+const ubar=(f,t)=>{$('#udlg .bar i').style.width=f*100+'%';$('#up').textContent=t??Math.floor(f*100)+'%'};
+function upShow(){const f=upS&&upS.found,b=$('#upb');b.hidden=!f;if(f)b.textContent='อัปเดตเป็นรุ่น '+f.version}
+function upOpen(){const f=upS.found;$('#uv').textContent=`รุ่น ${upS.version}  →  รุ่น ${f.version}`;$('#un').innerHTML=f.notes.map(x=>`<li>${esc(x)}</li>`).join('');
+ const has=T.some(p=>[...p.c,...p.v.map(w=>w.c)].some(Boolean));$('#ut').textContent=f.full?'รุ่นนี้ต้องใช้ชุดติดตั้งเต็ม ถามคนที่ส่งโปรแกรมให้':has?'คลิปที่ใส่ค้างในหน้านี้จะหาย ตัดให้เสร็จก่อนค่อยอัปเดต':'พร้อมอัปเดต คลิปที่ตัดแล้วไม่หาย';ubar(0,'');
+ $('#ul').textContent='';$('#uz').textContent='';$('#ur').textContent='ขนาด '+uz(f.size);$('#ugo').hidden=f.full;$('#ugo').textContent=has?'อัปเดตเลย':'อัปเดต';$('#uno').hidden=false;$('#udlg').open||$('#udlg').showModal()}
+async function upRun(){if(upOn)return;if(sub.busy||loading){$('#ut').textContent='ยังอ่านคลิปหรือถอดซับอยู่ รอให้เสร็จก่อน';return}upOn=true;play(false);const to=upS.found.version,fail=m=>{upOn=false;$('#ut').textContent=m;ubar(0,'');$('#ul').textContent='';$('#uz').textContent='';$('#ur').textContent='';$('#ugo').hidden=$('#uno').hidden=false;$('#ugo').textContent='ลองใหม่'};
+ $('#ugo').hidden=$('#uno').hidden=true;$('#ut').textContent='กำลังดาวน์โหลด';ubar(0);
+ try{const r=await fetch('/api/update',{method:'POST'}),j=await r.json();if(!r.ok)throw Error(j.error)}catch(e){return fail(e.message=='Failed to fetch'?'ติดต่อโปรแกรมไม่ได้ ปิดแล้วเปิด J edit+ จากไอคอนอีกครั้ง':e.message)}
+ const Q=[],t0=performance.now();let gone=0;
+ for(;;){await new Promise(r=>setTimeout(r,200));let s=null;try{s=await upGet()}catch{}
+  if(s&&s.version==to){ubar(1);$('#ut').textContent='อัปเดตเสร็จแล้ว';$('#ul').textContent=$('#ur').textContent='';sessionStorage.upDone=to;await new Promise(r=>setTimeout(r,900));return location.reload()}
+  if(s&&s.error)return fail(s.error);
+  if(s&&s.note==to){fail('รุ่นใหม่เปิดไม่ขึ้น จึงกลับมาใช้รุ่นเดิมให้แล้ว ใช้งานต่อได้ปกติ');$('#ugo').hidden=true;$('#uno').textContent='ปิด';$('#upb').hidden=true;return}
+  if(!s||s.step=='กำลังเปิดใหม่'){gone||=performance.now();$('#ut').textContent='กำลังเปิดใหม่';ubar(.97);$('#ul').textContent='อีกไม่กี่วินาที';$('#ur').textContent='';if(performance.now()-gone>45000)return fail('เปิดใหม่ไม่สำเร็จ ปิดแล้วเปิด J edit+ จากไอคอนอีกครั้ง');continue}
+  if(!s.working)continue;const n=performance.now();Q.push([n,s.done]);while(Q.length>2&&n-Q[0][0]>3000)Q.shift();const v=(s.done-Q[0][1])/Math.max(1,n-Q[0][0])*1000;
+  ubar(s.total?s.done/s.total*.95:0);$('#uz').textContent=`${uz(s.done)} จาก ${uz(s.total)}`;$('#ul').textContent=v>0?`เหลือราว ${Math.max(1,Math.ceil((s.total-s.done)/v))} วินาที`:'กำลังคำนวณเวลา';$('#ur').textContent=v>0?uz(v)+'/วินาที':''}}
+if(location.hash!='#render'){new EventSource('/api/alive');$('#upb').onclick=upOpen;$('#uno').onclick=()=>$('#udlg').close();$('#ugo').onclick=upRun;$('#udlg').addEventListener('cancel',e=>upOn&&e.preventDefault());
+ const look=()=>upOn||upGet(1).then(s=>{upS=s;upShow()}).catch(()=>{});look();setInterval(look,36e5);
+ if(sessionStorage.upDone){$('#busy').textContent='อัปเดตเป็นรุ่น '+sessionStorage.upDone+' แล้ว';delete sessionStorage.upDone}}
+$('#auto').onchange=e=>{auto=e.target.checked;T.forEach(p=>[...p.c,...p.v.map(w=>w.c)].forEach(c=>{if(c&&!c.hl)c.in=auto&&c.on||0}));play(false);t=0;shown='';all()};
+$('#pp').onclick=()=>play(!playing);
+$('#sf').onchange=e=>$('#safe').hidden=!e.target.checked;
+const state=(p,a)=>({k,a,auto,sub:sub.on,fx:snd.fx,music:snd.m&&{id:snd.m,vol:snd.vol},f:Object.fromEntries(FI.map(i=>[i,$('#'+i).value])),v:p.v.map(w=>({h:w.h,e:w.e,c:mini(w.c)})),c:p.c.map(mini)});
+const mini=c=>c&&{id:c.id,hl:c.hl,px:c.px,in:c.in,out:c.out,len:c.len,cuts:c.cuts,jc:c.jc,words:c.words&&c.words.map(({w,a,b,n,x})=>({w,a,b,n,x}))};
+const need=p=>p.v.flatMap((w,j)=>p.s.map((_,i)=>(i==0&&w.c||p.c[i])?0:i+1)).filter(Boolean);
+$('#dft').onclick=()=>{play(false);if(sub.busy)return say('รอสักครู่','<p>ยังถอดซับไม่เสร็จ ถ้าตัดตอนนี้คลิปจะไม่มีซับ รอให้คำขึ้นในช่องซับไทยก่อน</p>');const p=T[k],miss=p.s.map((_,i)=>clip(p,i)?0:i+1).filter(Boolean);
+ if(loading)return say('รอสักครู่','<p>ยังอ่านคลิปไม่เสร็จ</p>');
+ if(miss.length)return say('ใส่คลิปให้ครบก่อน',`<p>ยังขาดช็อต ${miss.join(', ')}</p>`);make(p,1)};
+$('#go').onclick=()=>{play(false);if(sub.busy)return say('รอสักครู่','<p>ยังถอดซับไม่เสร็จ ถ้าตัดตอนนี้คลิปจะไม่มีซับ รอให้คำขึ้นในช่องซับไทยก่อน</p>');check();const p=T[k],miss=[...new Set(need(p))].sort();
+ if(loading)return say('รอสักครู่','<p>ยังอ่านคลิปไม่เสร็จ</p>');
+ if(miss.length)return say('ใส่คลิปให้ครบก่อน',`<p>ยังขาดช็อต ${miss.join(', ')}</p>`);
+ const w=issues.map(o=>`<li>${o[1]}</li>`).join('');
+ say(w?'มีจุดที่ควรแก้':'พร้อมตัด',(w?`<ul>${w}</ul>`:'')+`<p>จะได้ MP4 1080×1920 จำนวน ${p.v.length} ไฟล์</p>`);
+ $('#yes').hidden=false;$('#yes').textContent=w?'ตัดเลยทั้งที่ยังไม่แก้':'ตัดเลย';$('#no').textContent='กลับไปแก้';$('#yes').onclick=()=>make(p)};
+async function make(p,draft){const body={name:p.n+'-'+$('#date').value,draft:!!draft,versions:p.v.map((_,a)=>({label:L4[a],state:state(p,a)})).filter((_,a)=>!draft||a==p.a)};
+ say(draft?'กำลังทำตัวอย่างลายน้ำ':'กำลังตัดคลิป','<p id="st">เริ่มงาน</p><div class="bar"><i style="width:0"></i></div>');$('#no').hidden=true;document.body.classList.add('cutting');
+ try{let q=await fetch('/api/cut',{method:'POST',body:JSON.stringify(body)}),j=await q.json();if(!q.ok)throw Error(j.error);const id=j.id;
+  do{await new Promise(r=>setTimeout(r,500));q=await fetch('/api/job/'+id);j=await q.json();if(!q.ok)throw Error(j.error);if($('#st')){$('#st').textContent=j.step+' '+Math.round(j.pct*100)+'%';$('.bar i').style.width=j.pct*100+'%'}}while(!j.done);
+  const L=j.files.map(x=>`<div><video controls playsinline preload="metadata" src="${esc(x.url)}"></video><b>เวอร์ชัน ${esc(x.label)} ${x.sec.toFixed(1)} วินาที</b><small>${esc(x.name)}</small></div>`).join('');
+  say(j.error?'ตัดไม่สำเร็จ':draft?'ตัวอย่างพร้อมส่งให้ดูแล้ว':'ตัดเสร็จแล้ว',(draft?'<p>ไฟล์เล็ก มีลายน้ำ ใช้ส่งให้ทีมดูก่อนตัดจริง</p>':'')+(j.error?`<p>${esc(j.error)}</p>`:'')+(L?`<div class="outs">${L}</div>`:''));
+  if(L){$('#yes').hidden=false;$('#yes').textContent='เปิดโฟลเดอร์';$('#yes').onclick=()=>fetch('/api/folder'+(draft?'?draft':''),{method:'POST'})}
+ }catch(e){say('ตัดไม่สำเร็จ',`<p>${esc(e.message=='Failed to fetch'?'ติดต่อโปรแกรมไม่ได้ ตรวจว่าหน้าต่าง J edit+ ยังเปิดอยู่':e.message)}</p>`)}finally{document.body.classList.remove('cutting')}}
+$('#dlg').addEventListener('cancel',e=>{if($('#no').hidden)e.preventDefault()});
+$('#dlg').addEventListener('close',()=>document.querySelectorAll('#dlg video').forEach(v=>v.pause()));
+/* โหมดวาดตัวหนังสือลงไฟล์จริง: server เปิดหน้านี้ที่ 1080×1920 แล้วสั่งทีละเฟรม ใช้ overlay() ชุดเดียวกับที่เห็นบนจอ */
+if(location.hash=='#render'){document.body.classList.add('render');const ov=$('#probe');
+ window.JE={async load(s){k=s.k;auto=s.auto;sub.on=!!s.sub;ov.classList.toggle('draft',!!s.draft);this.still=s.draft; // ตัวอย่างไม่ต้องมีตัวหนังสือเด้ง จะได้เร็ว
+   const p=T[k];p.a=s.a;p.v=s.v;p.c=s.c;FI.forEach(i=>$('#'+i).value=s.f[i]);await Promise.all([document.fonts.load('800 40px Kanit','โละ'),document.fonts.load('800 40px Kanit','99')]);
+   const shots=p.s.flatMap((x,i)=>{const c=clip(p,i);return(trim(c)?parts(c):[[c?c.in:0,0,Math.round(dur(p,i)*30)]]).map(q=>({id:c&&c.id,in:q[0],frames:q[2],zoom:x[2],px:px(c)}))});const total=shots.reduce((a,x)=>a+x.frames,0),marks=[];let last;for(let n=0;n<total;n++){const h=this.html(n);if(h!==last){marks.push(n);last=h}}return{shots,total,marks,music:s.music,fx:s.fx?fx(p):[]}},
+  html(n){const p=T[k],tt=n/30+1e-4,html=overlay(p,tt).map(([c,h,id])=>{if(c=='sub')return`<div class="o sub">${h}</div>`;const a=id=='h'?0:id=='e'?Math.max(2,tot(p)-2.4):pos(p,id),e=Math.max(0,tt-a);return`<div class="o ${c}" style="${e<.3&&!this.still?`animation-delay:-${e.toFixed(3)}s;animation-play-state:paused`:'animation:none'}">${h}</div>`}).join('');return html},
+  async frame(n){const html=this.html(n);if(html!=ov._h){ov._h=html;ov.innerHTML=html;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))}}}}
+else{let hue=0;setInterval(()=>{if(!document.hidden&&!calm()&&!document.body.classList.contains('cutting'))$('h1').style.backgroundPosition=`${-(hue=(hue+3)%200)}% 0`},100); // โลโก้ไหล 10 ครั้งต่อวินาที ใช้ animation ตรงนี้กินเครื่อง 2 คอร์
+ vers();all();play(false);t=pos(T[k],1.6);draw();subs()}
+}
+</script>
+</body>
+</html>

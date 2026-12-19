@@ -1,0 +1,344 @@
+// J edit+ · ตัวตัดคลิปในเครื่อง (Node + ffmpeg + Edge ที่มากับ Windows) ไม่ต้องติดตั้งแพ็กเกจเพิ่ม
+import http from 'node:http';
+import fs from 'node:fs';
+import { remove } from './remove.mjs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
+import { liveFinder } from './live.mjs';
+import { updater } from './update.mjs';
+
+const DIR = import.meta.dirname, PORT = Number(process.env.PORT) || 8790, FPS = 30;
+// เครื่องของทีม: ตัวติดตั้งแยกโปรแกรม ข้อมูล และคลิปที่ตัดแล้วออกจากกัน อัปเดตจึงไม่ลบงาน
+const DATA = process.env.JE_DATA || DIR, WORK = path.join(DATA, '_work'), OUT = process.env.JE_OUT || path.join(DIR, 'คลิปที่ตัดแล้ว'), DRAFT = path.join(OUT, 'ตัวอย่างลายน้ำ');
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+const EDGE = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean)
+  .flatMap(p => [p + '\\Microsoft\\Edge\\Application\\msedge.exe', p + '\\Google\\Chrome\\Application\\chrome.exe']).find(p => fs.existsSync(p));
+const TOOLS = process.env.JE_TOOLS || DIR, WHISPER = path.join(TOOLS, 'whisper', 'whisper-cli.exe'), MODEL = path.join(TOOLS, 'models', 'ggml-large-v3-q5_0.bin'), SFX = path.join(DIR, 'sfx');
+const VERSION = (() => { try { return fs.readFileSync(path.join(DIR, 'version.txt'), 'utf8').trim(); } catch { return ''; } })();
+const GPU = fs.existsSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'nvcuda.dll')) && fs.existsSync(path.join(TOOLS, 'whisper', 'ggml-cuda.dll'));
+// ไม่มีการ์ดจอ: ใช้แกนซีพียูให้มากขึ้นและฟังแบบทางเดียว เร็วกว่าแบบปกติ
+const SLOW = GPU ? [] : ['-t', String(Math.max(4, os.cpus().length - 2)), '-bs', '1', '-bo', '1'];
+const clips = new Map(), jobs = new Map(), sounds = new Map([['beat', path.join(SFX, 'beat.m4a')]]);
+let queue = Promise.resolve(), ear = Promise.resolve();
+
+/* ---------- เรียกโปรแกรม ---------- */
+function run(cmd, args, { onOut, onProc } = {}) {
+  return new Promise((ok, no) => {
+    // ตัวถอดเสียงอ่านที่อยู่ไฟล์ภาษาไทยไม่ได้ จึงส่งที่อยู่แบบนับจากโฟลเดอร์โปรแกรม
+    const ear = cmd === WHISPER, p = spawn(cmd, ear ? [...SLOW, ...args].map(a => path.isAbsolute(a) ? path.relative(TOOLS, a) : a) : args, { windowsHide: true, ...(ear ? { cwd: TOOLS } : {}) }), out = []; let err = ''; onProc?.(p);
+    p.on('error', e => no(Error(e.code === 'ENOENT' ? `ไม่พบโปรแกรม ${cmd} ในเครื่อง` : e.message)));
+    p.stdout.on('data', d => onOut ? onOut(String(d)) : out.push(d));
+    p.stderr.on('data', d => err = (err + d).slice(-3000));
+    p.on('close', (c, sig) => c || sig ? no(Error(`${cmd}: ${err.trim().split('\n').slice(-4).join(' | ')}`)) : ok(Buffer.concat(out)));
+    p.stdin.end();
+  });
+}
+// คลิป HDR จากไอโฟนต้องแปลงสีก่อน ไม่งั้นภาพซีด
+const sdr = c => c.hdr ? 'zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,' : '';
+
+/* ---------- รับคลิป ---------- */
+async function addClip(req, name) {
+  const ext = (path.extname(name).match(/^\.[a-z0-9]{1,5}$/i) || ['.mp4'])[0], src = path.join(WORK, randomUUID() + '-src' + ext);
+  try { await pipeline(req, fs.createWriteStream(src)); } catch (e) { remove(src); throw e; }
+  return addFile(src, name);
+}
+async function addFile(src, name) {
+  const id = randomUUID(), c = { id, name, src, wav: path.join(WORK, id + '.wav'), proxy: path.join(WORK, id + '.mp4') };
+  try {
+    const info = JSON.parse(await run('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', c.src]).catch(() => { throw Error('เปิดไฟล์นี้ไม่ได้ อาจไม่ใช่วิดีโอหรือไฟล์เสีย'); }));
+    const v = info.streams.find(s => s.codec_type === 'video' && !s.disposition?.attached_pic);
+    if (!v) throw Error('ไฟล์นี้ไม่มีภาพวิดีโอ');
+    c.audio = info.streams.some(s => s.codec_type === 'audio');
+    c.hdr = ['arib-std-b67', 'smpte2084'].includes(v.color_transfer);
+    c.len = Number(v.duration) || Number(info.format.duration);
+    if (!(c.len > 0)) throw Error('อ่านความยาวคลิปไม่ได้');
+    // เสียงมือถือมีช่วงเวลากระโดด aresample=async เติมให้ตรงเวลาจริง
+    const af = 'aresample=48000:async=1:first_pts=0', a = c.audio;
+    await run('ffmpeg', ['-v', 'error', '-y', '-i', c.src,
+      '-map', '0:v:0', ...(a ? ['-map', '0:a:0', '-af', af, '-c:a', 'aac', '-ac', '2'] : []), '-vf', sdr(c) + `scale=-2:960,fps=${FPS}`,
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '25', '-g', '10', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', c.proxy,
+      ...(a ? ['-map', '0:a:0', '-af', af, '-ac', '2', '-c:a', 'pcm_s16le', c.wav] : [])]);
+    let L = [];
+    if (a) { // ความดังทุก 20 ms
+      const b = await run('ffmpeg', ['-v', 'error', '-i', c.wav, '-ac', '1', '-ar', '16000', '-f', 's16le', '-']);
+      for (let x = 0; x + 640 <= b.length; x += 640) { let q = 0; for (let n = x; n < x + 640; n += 2) q += (b.readInt16LE(n) / 32768) ** 2; L.push(Math.round(100 * Math.log10(q / 320 + 1e-10)) / 10); }
+    }
+    const [w, h] = String(await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', c.proxy])).split(',').map(Number);
+    clips.set(id, c);
+    return { id, name, len: c.len, L, ar: w / h, url: `/work/${id}.mp4` };
+  } catch (e) { for (const f of [c.src, c.wav, c.proxy]) remove(f); throw e; }
+}
+
+/* ---------- ถอดเสียงเป็นคำพร้อมเวลา (whisper.cpp ในเครื่อง ไม่ส่งเสียงออกเน็ต) ---------- */
+const GAP = 1.2, WINDOW = 28; // โมเดลฟังทีละ 30 วินาที รวมหลายช็อตในรอบเดียวจึงเร็วและแม่นกว่า
+async function listen(list, hint) {
+  if (!fs.existsSync(WHISPER) || !fs.existsSync(MODEL)) throw Error('ไม่พบตัวถอดเสียงในโฟลเดอร์ whisper หรือ models');
+  if (!Array.isArray(list) || !list.length || list.length > 40) throw Error('ไม่มีคลิปให้ถอดเสียง');
+  const all = list.map(q => { const c = clips.get(q.id), a = Math.max(0, +q.a || 0), b = Math.min(c?.len, +q.b || 0); if (!c?.audio || !(b > a)) throw Error('ไม่พบเสียงของคลิปนี้'); return { id: q.id, c, a, n: b - a }; });
+  const groups = []; let sum = WINDOW;
+  for (const q of all) { if (sum + q.n > WINDOW) { groups.push([]); sum = 0; } sum += q.n + GAP; groups.at(-1).push(q); }
+  const out = Object.fromEntries(all.map(q => [q.id, []]));
+  // รอบแรกรวมหลายช็อต ถ้าช็อตไหนออกมาไม่ใช่คำไทย (นับเลขวน แปลเป็นอังกฤษ) ฟังซ้ำทีละช็อต แล้วลองแบบไม่ใบ้
+  let odd = await ears(groups, hint);
+  if (odd.length) odd = await ears(odd.map(q => [q]), hint);
+  if (odd.length) await ears(odd.map(q => [q]), '');
+  return out;
+
+  async function ears(sets, hint) {
+    const bases = sets.map(() => path.join(WORK, 'ear-' + randomUUID())), bad = [];
+    try {
+      for (const [n, g] of sets.entries()) {
+        let at = 0; for (const q of g) { q.at = at; at += q.n + GAP; }
+        await run('ffmpeg', ['-v', 'error', '-y', ...g.flatMap(q => ['-ss', q.a.toFixed(3), '-t', q.n.toFixed(3), '-i', q.c.wav]), '-filter_complex',
+          g.map((q, i) => `[${i}:a]aresample=16000,aformat=channel_layouts=mono,apad,atrim=end_sample=${Math.round((q.n + GAP) * 16000)},asetpts=N/SR/TB[a${i}]`).join(';') + ';' + g.map((_, i) => `[a${i}]`).join('') + `concat=n=${g.length}:v=0:a=1`, '-ar', '16000', '-c:a', 'pcm_s16le', bases[n] + '.wav']);
+      }
+      const args = ['-m', MODEL, '-l', 'th', '-ojf', '-np', '-dtw', 'large.v3', '-nfa', ...(hint ? ['--prompt', String(hint).slice(0, 80)] : []), ...bases.map(b => b + '.wav')];
+      await run(WHISPER, args).catch(() => run(WHISPER, ['-ng', ...args])); // การ์ดจอไม่พอหรือไม่มี ใช้ซีพียูแทน ช้ากว่าแต่ได้ผลเหมือนกัน
+      for (const [n, g] of sets.entries()) {
+        for (const q of g) out[q.id] = [];
+        read(JSON.parse(fs.readFileSync(bases[n] + '.wav.json', 'latin1')), g);
+        for (const q of g) if (strange(out[q.id])) bad.push(q);
+      }
+      return bad;
+    } finally { for (const b of bases) for (const e of ['.wav', '.wav.json']) remove(b + e); }
+  }
+  function strange(W) {
+    const x = W.map(w => w.w).join('').replace(/[\s\p{P}]/gu, ''), th = (x.match(/[ก-๛]/g) || []).length;
+    return x && th < x.length * .4 || W.some((w, i) => i > 3 && [1, 2, 3, 4].every(n => W[i - n].w === w.w));
+  }
+  // โทเคนไทยอาจถูกหั่นกลางตัวอักษร จึงอ่านเป็นไบต์แล้วต่อกลับก่อนตัดคำ
+  function read(j, g) {
+    for (const sg of j.transcription) {
+      const by = [], tk = [];
+      for (const t of sg.tokens) if (!/^\[_|^<\|/.test(t.text)) for (const x of Buffer.from(t.text, 'latin1')) { by.push(x); tk.push(t); }
+      let at = 0, first = true, prev;
+      for (const { segment } of new Intl.Segmenter('th', { granularity: 'word' }).segment(Buffer.from(by).toString('utf8'))) {
+        const n = Buffer.byteLength(segment), T = tk.slice(at, at + n), t = T[0], w = segment.replaceAll('ํา', 'ำ'); at += n;
+        if (!w.trim() || !t) { prev = null; continue; }
+        const when = t.t_dtw >= 0 ? t.t_dtw / 100 : t.offsets.from / 1000, p = Math.min(...T.map(x => x.p));
+        // เครื่องหมาย ไม้ยมก และคำอังกฤษหรือตัวเลขที่ติดกัน รวมเป็นคำเดียว
+        if (prev && (/^[\p{P}ๆ]+$/u.test(w) || (/[\w.-]$/.test(prev.w) && /^[\w.-]/.test(w)))) { prev.w += w; prev.p = Math.min(prev.p, p); continue; }
+        let q = g.findLast(q => when >= q.at - GAP / 2) || g[0];
+        const nx = g[g.indexOf(q) + 1];
+        if (first && nx && when > q.at + q.n - .25) q = nx; // คำแรกของวลีมักได้เวลาเร็วไป ถ้าตกท้ายช็อตแปลว่าเป็นของช็อตถัดไป
+        if (when > q.at + q.n + GAP / 2) { prev = null; continue; } // ได้ยินในช่วงเงียบที่เติมเอง ไม่ใช่คำจริง
+        out[q.id].push(prev = { w, a: Math.max(0, when - q.at) + q.a, p: Math.round(p * 100) / 100, ...(first ? { n: 1 } : {}) }); first = false;
+      }
+    }
+  }
+}
+/* เพลงของผู้ใช้ ปรับให้ดังเท่ากันก่อน แล้วค่อยลดตอนผสม */
+async function addSound(req, name) {
+  const id = randomUUID(), raw = path.join(WORK, id + '-raw'), file = path.join(WORK, id + '.m4a');
+  try {
+    await pipeline(req, fs.createWriteStream(raw));
+    await run('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-map', '0:a:0', '-t', '600', '-af', 'loudnorm=I=-14:TP=-1.5,asetpts=N/SR/TB,aresample=48000', '-ac', '2', '-c:a', 'aac', '-b:a', '192k', file]).catch(() => { throw Error('ไฟล์นี้ไม่มีเสียงหรือเปิดไม่ได้'); });
+    sounds.set(id, file); return { id, name, url: `/work/${id}.m4a` };
+  } finally { remove(raw); }
+}
+
+/* ---------- Edge แบบไม่มีหน้าจอ วาดตัวหนังสือด้วยหน้าเว็บเดียวกับที่ผู้ใช้เห็น ---------- */
+async function openStage(scale = 1) {
+  if (!EDGE) throw Error('ไม่พบ Microsoft Edge ในเครื่อง');
+  const prof = path.join(WORK, 'edge-' + randomUUID());
+  const p = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + prof, '--no-first-run', '--edge-skip-compat-layer-relaunch', '--hide-scrollbars', '--force-device-scale-factor=1', 'about:blank'], { windowsHide: true });
+  // ตัวเปิด Edge อาจส่งต่องานให้อีกโปรเซสแล้วปิดตัวเอง จึงอ่านพอร์ตจากไฟล์และสั่งปิดผ่าน DevTools
+  let ws, failed; p.on('error', e => failed = e); p.stderr.resume();
+  const close = async () => {
+    if (ws?.readyState === 1) { const gone = new Promise(r => { ws.addEventListener('close', r); setTimeout(r, 4000); }); ws.send(JSON.stringify({ id: 1e9, method: 'Browser.close' })); await gone; }
+    if (p.exitCode === null) p.kill();
+    for (let n = 0; n < 20; n++) try { remove(prof); break; } catch { await new Promise(r => setTimeout(r, 250)); }
+  };
+  try {
+    let url;
+    for (let n = 0; !url; n++) {
+      if (failed || n > 200) throw Error('เปิด Edge ไม่สำเร็จ' + (failed ? ': ' + failed.message : ''));
+      try { const [port, ws] = fs.readFileSync(path.join(prof, 'DevToolsActivePort'), 'utf8').split('\n'); if (ws) url = `ws://127.0.0.1:${port}${ws.trim()}`; } catch { /* ยังไม่พร้อม */ }
+      if (!url) await new Promise(r => setTimeout(r, 100));
+    }
+    ws = new WebSocket(url);
+    await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(Error('ต่อกับ Edge ไม่ได้')); });
+    let n = 0; const wait = new Map();
+    ws.onmessage = e => { const m = JSON.parse(e.data), w = wait.get(m.id); if (w) { wait.delete(m.id); m.error ? w[1](Error(m.error.message)) : w[0](m.result); } };
+    ws.onclose = () => { for (const w of wait.values()) w[1](Error('Edge หยุดทำงาน')); wait.clear(); };
+    let sessionId;
+    const send = (method, params = {}) => new Promise((ok, no) => { wait.set(++n, [ok, no]); ws.send(JSON.stringify({ id: n, method, params, sessionId })); });
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+    sessionId = (await send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
+    await send('Emulation.setDeviceMetricsOverride', { width: 1080, height: 1920, deviceScaleFactor: scale, mobile: false });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+    await send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
+    await send('Page.navigate', { url: ORIGIN + '/#render' });
+    const js = async expression => {
+      const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+      return r.result.value;
+    };
+    for (let i = 0; !(await js('!!window.JE').catch(() => false)); i++) { if (i > 100) throw Error('เปิดหน้าวาดตัวหนังสือไม่ได้'); await new Promise(r => setTimeout(r, 100)); }
+    const shot = async () => Buffer.from((await send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })).data, 'base64');
+    return { js, shot, close };
+  } catch (e) { await close(); throw e; }
+}
+
+/* ---------- ตัดต่อ ---------- */
+async function cut(stage, state, file, tell, draft) { // draft = ไฟล์เล็ก 540×960 มีลายน้ำ ตัดจากสำเนาเล็ก
+  const PW = draft ? 540 : 1080, PH = draft ? 960 : 1920;
+  const plan = await stage.js(`JE.load(${JSON.stringify({ ...state, draft: !!draft })})`); // {shots:[{id,in,frames,zoom}],total}
+  const shots = plan.shots.map(s => ({ ...s, c: clips.get(s.id) }));
+  if (shots.some(s => !s.c)) throw Error('มีช็อตที่ยังไม่ได้ใส่คลิป');
+  if (!(plan.total > 0 && plan.total <= 180 * FPS)) throw Error('คลิปยาวเกิน 3 นาที');
+  const music = plan.music && sounds.get(plan.music.id), fx = (plan.fx || []).filter(([t, n]) => t >= 0 && t < plan.total / FPS && /^[a-z]+$/.test(n)).slice(0, 60);
+  if (plan.music && !music) throw Error('ไม่พบไฟล์เพลง ลองใส่เพลงใหม่');
+  // วาดเฉพาะเฟรมที่ตัวหนังสือเปลี่ยน แล้วให้ ffmpeg ค้างภาพไว้จนถึงภาพถัดไป
+  const dir = path.join(WORK, 'text-' + randomUUID()), tmp = path.join(WORK, randomUUID() + '.mp4');
+  fs.mkdirSync(dir);
+  try {
+  const list = ['ffconcat version 1.0'];
+  for (const [n, i] of plan.marks.entries()) {
+    await stage.js(`JE.frame(${i})`);
+    fs.writeFileSync(path.join(dir, n + '.png'), await stage.shot());
+    list.push(`file ${n}.png`, `option framerate ${FPS}`, `duration ${(((plan.marks[n + 1] ?? plan.total) - i) / FPS).toFixed(6)}`);
+    tell('ใส่ตัวหนังสือ', n / plan.marks.length * .3);
+  }
+  fs.writeFileSync(path.join(dir, 'list.txt'), list.join('\n'));
+  const args = ['-v', 'error', '-y', '-progress', 'pipe:1', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'list.txt')], g = [];
+  let k = 1;
+  shots.forEach((s, i) => {
+    const d = s.frames / FPS, W = Math.round(PW / 2 * s.zoom) * 2, H = Math.round(PH / 2 * s.zoom) * 2;
+    args.push('-ss', s.in.toFixed(3), '-t', (d + .5).toFixed(3), '-i', draft ? s.c.proxy : s.c.src);
+    g.push(`[${k++}:v:0]${draft ? '' : sdr(s.c)}scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${PW}:${PH}:(iw-ow)*${Math.min(1, Math.max(0, s.px ?? .5)).toFixed(3)}:(ih-oh)/2,setsar=1,fps=${FPS}:start_time=0,tpad=stop_mode=clone:stop_duration=${d + 1},trim=end_frame=${s.frames},setpts=N/${FPS}/TB,format=yuv420p[v${i}]`);
+    if (s.c.audio) args.push('-ss', s.in.toFixed(3), '-t', d.toFixed(5), '-i', s.c.wav);
+    else args.push('-f', 'lavfi', '-t', d.toFixed(5), '-i', 'anullsrc=r=48000:cl=stereo');
+    g.push(`[${k++}:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=end_sample=${s.frames * 48000 / FPS},afade=t=in:d=0.01,afade=t=out:st=${(d - .02).toFixed(4)}:d=0.02,asetpts=N/SR/TB[a${i}]`);
+  });
+  g.push(shots.map((_, i) => `[v${i}][a${i}]`).join('') + `concat=n=${shots.length}:v=1:a=1[v][a]`);
+  g.push(`[0:v]fps=${FPS}:start_time=0[t]`, '[v][t]overlay=eof_action=repeat:format=auto,format=yuv420p[vo]', '[a]loudnorm=I=-14:TP=-1.5:LRA=11,asetpts=N/SR/TB,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo' + (music || fx.length ? '[voice]' : '[ao]'));
+  if (music || fx.length) {
+    const mix = [], sec = plan.total / FPS;
+    if (music) {
+      const vol = Math.min(0, Math.max(-40, Number(plan.music.vol) || -18));
+      args.push('-stream_loop', '-1', '-i', music);
+      // ลดเพลงลงเองตอนมีคนพูด
+      g.push('[voice]asplit[say][key]', `[${k++}:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${sec.toFixed(4)},asetpts=N/SR/TB,volume=${vol}dB,afade=t=out:st=${Math.max(0, sec - .8).toFixed(3)}:d=0.8[mu]`, '[mu][key]sidechaincompress=threshold=0.03:ratio=4:attack=15:release=250[duck]');
+      mix.push('[say]', '[duck]');
+    } else mix.push('[voice]');
+    for (const [at, name] of fx) { args.push('-i', path.join(SFX, name + '.wav')); g.push(`[${k}:a:0]aformat=sample_fmts=fltp:channel_layouts=stereo,adelay=${Math.round(at * 1000)}:all=1[f${k}]`); mix.push(`[f${k++}]`); }
+    g.push(`${mix.join('')}amix=inputs=${mix.length}:normalize=0:duration=first,volume=-1dB,alimiter=limit=0.84:level=0,aresample=48000[ao]`);
+  }
+    await run('ffmpeg', [...args, '-filter_complex', g.join(';'), '-map', '[vo]', '-map', '[ao]', '-frames:v', String(plan.total), '-t', String(plan.total / FPS),
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', draft ? '27' : '18', '-profile:v', 'high', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+      '-c:a', 'aac', '-b:a', draft ? '96k' : '192k', '-movflags', '+faststart', tmp], {
+      onOut: s => { const m = [...s.matchAll(/frame=(\d+)/g)].pop(); if (m) tell('ตัดต่อวิดีโอ', .3 + Math.min(1, m[1] / plan.total) * .7); }
+    });
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    try { fs.renameSync(tmp, file); } catch { fs.copyFileSync(tmp, file, fs.constants.COPYFILE_EXCL); }
+  } finally { remove(tmp); remove(dir); }
+  return plan.total / FPS;
+}
+function newJob(body) {
+  if (!Array.isArray(body.versions) || !body.versions.length || body.versions.length > 6) throw Error('ไม่มีเวอร์ชันให้ตัด');
+  const job = { id: randomUUID(), step: 'รอคิว', pct: 0, files: [], done: false }; jobs.set(job.id, job);
+  const clean = s => String(s).replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/[. ]+$/, '').slice(0, 60) || 'คลิป';
+  const now = new Date(), two = n => String(n).padStart(2, '0'), stamp = `${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
+  queue = queue.then(async () => {
+    let stage;
+    try {
+      job.step = 'เตรียมตัวหนังสือ'; stage = await openStage(body.draft ? .5 : 1);
+      const N = body.versions.length;
+      for (const [i, v] of body.versions.entries()) {
+        const name = `${body.draft ? 'ตัวอย่าง-' : ''}${clean(body.name)}-${stamp}-${clean(v.label)}.mp4`;
+        const sec = await cut(stage, v.state, path.join(body.draft ? DRAFT : OUT, name), (s, f) => { job.step = `เวอร์ชัน ${v.label}: ${s}`; job.pct = (i + f) / N; }, body.draft);
+        job.files.push({ name, label: v.label, sec, url: (body.draft ? '/draft/' : '/out/') + encodeURIComponent(name) });
+      }
+      job.pct = 1;
+    } catch (e) { console.error(e); job.error = e.message; }
+    finally { await stage?.close(); job.done = true; }
+  });
+  return job;
+}
+
+/* ---------- ไลฟ์ย้อนหลัง ---------- */
+const live = liveFinder({ run, WORK, STORE: path.join(DATA, 'ไลฟ์ที่หาแล้ว'), WHISPER, MODEL, addFile, turn: f => { const r = ear.then(f); ear = r.catch(() => {}); return r; } });
+let asking;
+// หน้าต่างเลือกไฟล์ของ Windows ไฟล์ไลฟ์ใหญ่จึงอ่านจากที่เดิม ไม่คัดลอก
+function askFile() {
+  const ps = `[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;$o=New-Object Windows.Forms.Form;$o.TopMost=$true;$o.ShowInTaskbar=$false;$o.Opacity=0;$o.Show();$o.Activate();$d=New-Object Windows.Forms.OpenFileDialog;$d.Title='เลือกไฟล์ไลฟ์ย้อนหลัง';$d.Filter='วิดีโอ|*.mp4;*.mkv;*.mov;*.flv;*.ts;*.webm;*.m4v;*.avi';if($d.ShowDialog($o) -eq 'OK'){[Console]::Write($d.FileName)};$o.Close()`;
+  return asking ||= run('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')]).then(b => ({ file: String(b).replace(/^\uFEFF/, '').trim() })).finally(() => { asking = null; });
+}
+
+/* ---------- รุ่นของโปรแกรม ---------- */
+let work = 0; // งานถอดเสียงและรับไฟล์ที่ยังไม่เสร็จ
+const busy = () => work > 0 || !!asking || [...jobs.values()].some(j => !j.done) || !!live.get('last') && !live.get('last').done;
+const up = updater({ DIR, DATA, VERSION, busy, restart: () => { server.closeAllConnections?.(); server.close(); process.exit(42); } });
+const look = () => up.check().catch(e => console.error('เช็กอัปเดตไม่ได้: ' + e.message));
+
+/* ---------- เว็บ ---------- */
+const MIME = { '.html': 'text/html; charset=utf-8', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.png': 'image/png' };
+function sendFile(req, res, file) {
+  let st; try { st = fs.statSync(file); } catch { res.writeHead(404).end(); return; }
+  const h = { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache' };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  let a = 0, b = st.size - 1, code = 200;
+  if (m && (m[1] || m[2])) { if (m[1]) { a = +m[1]; if (m[2]) b = Math.min(b, +m[2]); } else a = Math.max(0, st.size - m[2]); if (a > b) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }).end(); return; } code = 206; h['Content-Range'] = `bytes ${a}-${b}/${st.size}`; }
+  res.writeHead(code, { ...h, 'Content-Length': b - a + 1 });
+  const s = fs.createReadStream(file, { start: a, end: b }); s.on('error', () => res.destroy()); res.on('close', () => s.destroy()); s.pipe(res);
+}
+async function readJson(req) { let s = ''; for await (const d of req) { s += d; if (s.length > 1e6) throw Error('ข้อมูลใหญ่เกินไป'); } return JSON.parse(s); }
+const server = http.createServer(async (req, res) => {
+  const json = (o, code = 200) => { if (!res.headersSent) res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
+  const heavy = req.method === 'PUT' || /^\/api\/(listen|live-use)$/.test(req.url); if (heavy) work++;
+  try {
+    // รับเฉพาะหน้าเว็บของโปรแกรมนี้ เว็บอื่นสั่งงานไม่ได้
+    if (![`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host)) return json({ error: 'host' }, 403);
+    if (req.method !== 'GET' && req.headers.origin !== 'http://' + req.headers.host) return json({ error: 'origin' }, 403);
+    const u = new URL(req.url, ORIGIN), p = decodeURIComponent(u.pathname), base = path.basename(p);
+    if (req.method === 'GET') {
+      if (p === '/') return sendFile(req, res, path.join(DIR, 'index.html'));
+      if (p === '/api/about') return json({ version: VERSION, gpu: GPU });
+      if (p === '/api/update') { if (u.searchParams.has('look')) await look(); return json(up.state()); }
+      if (p === '/api/alive') return alive(req, res);
+      if (p === '/icon.png') return sendFile(req, res, path.join(DIR, 'icon.png'));
+      if (p === '/api/ping') return json({ app: 'j-edit-plus' });
+      if (/^\/fonts\/[\w-]+\.woff2$/.test(p)) return sendFile(req, res, path.join(DIR, 'fonts', base));
+      if (/^\/work\/[\w-]+\.(mp4|m4a)$/.test(p)) return sendFile(req, res, path.join(WORK, base));
+      if (/^\/sfx\/[a-z]+\.(wav|m4a)$/.test(p)) return sendFile(req, res, path.join(SFX, base));
+      if (/^\/out\/[^/\\]+\.mp4$/.test(p)) return sendFile(req, res, path.join(OUT, base));
+      if (/^\/draft\/[^/\\]+\.mp4$/.test(p)) return sendFile(req, res, path.join(DRAFT, base));
+      if (p.startsWith('/api/live/')) { const j = live.get(base); return j ? json(j) : base === 'last' ? json({}) : json({ error: 'ไม่พบงานนี้' }, 404); }
+      if (p.startsWith('/api/job/')) { const j = jobs.get(base); return j ? json(j) : json({ error: 'ไม่พบงานนี้' }, 404); }
+    }
+    if (req.method === 'POST' && p === '/api/update') { await up.start(); return json({ ok: true }); }
+    if (req.method !== 'GET' && up.state().working) return json({ error: 'กำลังอัปเดตอยู่ รอสักครู่' }, 409);
+    if (req.method === 'PUT' && p === '/api/clip') return json(await addClip(req, u.searchParams.get('name') || 'clip.mp4'));
+    if (req.method === 'PUT' && p === '/api/sound') return json(await addSound(req, u.searchParams.get('name') || 'เพลง'));
+    if (req.method === 'POST' && p === '/api/listen') { const q = await readJson(req), r = ear.then(() => listen(q.list, q.hint)); ear = r.catch(() => {}); return json(await r); }
+    if (req.method === 'POST' && p === '/api/live') return json(await live.start(await readJson(req)));
+    if (req.method === 'POST' && p === '/api/live-file') return json(await askFile());
+    if (req.method === 'POST' && p === '/api/live-stop') { live.stop((await readJson(req)).id); return json({ ok: true }); }
+    if (req.method === 'POST' && p === '/api/live-use') { const q = await readJson(req); return json(await live.use(q.id, q.n)); }
+    if (req.method === 'POST' && p === '/api/cut') return json({ id: newJob(await readJson(req)).id });
+    if (req.method === 'POST' && p === '/api/folder') { const d = u.searchParams.has('draft') ? DRAFT : OUT; fs.mkdirSync(d, { recursive: true }); spawn('explorer.exe', [d], { detached: true }).unref(); return json({ ok: true }); }
+    json({ error: 'ไม่พบหน้านี้' }, 404);
+  } catch (e) { console.error(e.message); req.resume(); json({ error: e.message }, 500); } finally { if (heavy) work--; }
+});
+// ตัวที่ติดตั้ง: เปิดเป็นหน้าต่างแอปของตัวเอง และหยุดเองเมื่อปิดหน้าต่างครบ ถ้ามีงานค้างจะทำให้เสร็จก่อน
+const APP = !!process.env.JE_LOOP || process.argv.includes('--app'), seen = new Set(); let empty = 0;
+function alive(req, res) { res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }); res.write('retry: 1000\n\n'); seen.add(res); empty = 0; res.on('close', () => { seen.delete(res); empty = Date.now(); }); }
+function idle() { if (seen.size || busy() || up.state().working) { if (empty) empty = Date.now(); return; } if (empty && Date.now() - empty > 20000) process.exit(0); }
+const openWeb = () => {
+  if (process.argv.includes('--no-open')) return;
+  if (APP && EDGE) spawn(EDGE, ['--app=' + ORIGIN, '--user-data-dir=' + path.join(DATA, 'window'), '--no-first-run', '--no-default-browser-check', '--window-size=1440,920'], { detached: true, stdio: 'ignore' }).unref();
+  else spawn('cmd', ['/c', 'start', '', ORIGIN], { windowsHide: true });
+};
+server.on('error', async e => {
+  const mine = e.code === 'EADDRINUSE' && await fetch(ORIGIN + '/api/ping').then(r => r.json()).then(j => j.app === 'j-edit-plus', () => false);
+  if (mine) { console.log('J edit+ เปิดอยู่แล้ว'); openWeb(); setTimeout(() => process.exit(0), 1000); }
+  else { console.error('เปิดไม่ได้: ' + e.message); process.exitCode = 1; }
+});
+server.listen(PORT, '127.0.0.1', () => {
+  remove(WORK, 5); fs.mkdirSync(WORK, { recursive: true }); // เก็บแค่สำเนา ต้นฉบับไม่ถูกแตะ
+  console.log(`J edit+ เปิดแล้วที่ ${ORIGIN}\nปิดหน้าต่างนี้เมื่อเลิกใช้`); if (APP) setInterval(idle, 5000).unref(); openWeb(); up.healthy(); setTimeout(look, 1500); setInterval(look, 6 * 3600e3).unref();
+});

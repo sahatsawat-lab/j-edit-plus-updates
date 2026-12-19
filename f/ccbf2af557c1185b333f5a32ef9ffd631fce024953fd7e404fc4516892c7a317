@@ -1,0 +1,10 @@
+// fs.rmSync ของ Node บน Windows ลบของในโฟลเดอร์ชื่อไทยไม่ได้และไม่แจ้งข้อผิดพลาด จึงลบเองทีละชิ้น
+import fs from 'node:fs';
+import path from 'node:path';
+export function remove(p, tries = 1) {
+  for (let n = 1; ; n++) try {
+    const s = fs.lstatSync(p, { throwIfNoEntry: false }); if (!s) return;
+    if (s.isDirectory()) { for (const e of fs.readdirSync(p)) remove(path.join(p, e)); fs.rmdirSync(p); } else fs.unlinkSync(p);
+    return;
+  } catch (e) { if (e.code === 'ENOENT') return; if (n >= tries) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200); }
+}
